@@ -242,13 +242,25 @@ $mensaje = tomar_mensaje();
             <section class="panel">
                 <div class="panel-cabecera">
                     <h2>Tus gastos</h2>
+                    <?php if ($gastos): ?>
+                        <!-- js/app.js escucha este <select> y oculta las filas de otras categorías -->
+                        <div class="barra-filtro">
+                            <label for="filtro-categoria">Filtrar por categoría</label>
+                            <select id="filtro-categoria">
+                                <option value="todas">Todas</option>
+                                <?php foreach ($categorias as $valor => $texto): ?>
+                                    <option value="<?= htmlspecialchars($valor) ?>"><?= htmlspecialchars($texto) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    <?php endif; ?>
                 </div>
 
                 <?php if (!$gastos): ?>
                     <p class="vacio">Todavía no hay gastos. Registra el primero con el formulario de arriba.</p>
                 <?php else: ?>
                     <div class="tabla-scroll">
-                        <table class="tabla" id="tabla-gastos">
+                        <table class="tabla tabla-seleccionable" id="tabla-gastos">
                             <thead>
                                 <tr>
                                     <th scope="col">Fecha</th>
@@ -261,7 +273,8 @@ $mensaje = tomar_mensaje();
                             </thead>
                             <tbody>
                                 <?php foreach ($gastos as $gasto): ?>
-                                    <tr>
+                                    <!-- data-categoria es la clave del ENUM: el filtro de JS la compara con el <select> -->
+                                    <tr data-categoria="<?= htmlspecialchars($gasto['categoria']) ?>">
                                         <td><?= date('d/m/Y', strtotime($gasto['fecha'])) ?></td>
                                         <td><?= htmlspecialchars($categorias[$gasto['categoria']]) ?></td>
                                         <td><?= htmlspecialchars($gasto['descripcion'] ?? '') ?></td>
@@ -286,6 +299,7 @@ $mensaje = tomar_mensaje();
                             </tbody>
                         </table>
                     </div>
+                    <p id="sin-resultados" class="vacio oculto">No tienes gastos en esa categoría.</p>
                 <?php endif; ?>
             </section>
 
@@ -331,5 +345,7 @@ $mensaje = tomar_mensaje();
             <?php endif; ?>
         </main>
     </div>
+
+    <script src="js/app.js"></script>
 </body>
 </html>
