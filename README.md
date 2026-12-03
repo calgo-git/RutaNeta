@@ -19,7 +19,7 @@ El proyecto sigue el orden de la clase: HTML → CSS → PHP → JavaScript → 
 | 1 | `etapa-1-html` | Estructura del proyecto y HTML de todas las páginas | Lista |
 | 2 | `etapa-2-css` | Landing con CSS Grid y sistema interno con Flexbox | Lista |
 | 3 | `etapa-3-php` | Sesiones, login, validaciones y cálculos con PHP, sin base de datos | Lista |
-| 4 | `etapa-4-javascript` | Interacciones con JavaScript | Pendiente |
+| 4 | `etapa-4-javascript` | Interacciones con JavaScript | Lista |
 | 5 | `etapa-5-base-datos` | Base de datos MySQL y conexión PDO | Pendiente |
 | 6 | `etapa-6-final` | Pruebas de seguridad, logo final y entrega | Pendiente |
 
@@ -40,7 +40,7 @@ Ya existe el HTML semántico de todas las pantallas:
 
 En esta etapa los formularios solo llevaban a la pantalla siguiente y las tablas mostraban datos de ejemplo fijos. Las páginas del sistema ya tenían extensión `.php` porque en la etapa 3 reciben código PHP.
 
-Los archivos que se construyen más adelante (`js/app.js`, `config/conexion.php` y `sql/`) ya existen con una cabecera que dice en qué etapa se completan.
+Los archivos que se construyen más adelante (`config/conexion.php` y `sql/`) ya existen con una cabecera que dice en qué etapa se completan.
 
 ## Etapa 2: CSS
 
@@ -88,6 +88,21 @@ Reglas que ya se cumplen: `requerir_login()` en cada página interna, token CSRF
 
 **Lo que falta y por qué importa la etapa 5:** sin base de datos, una cuenta nueva y los movimientos que registres viven solo en la sesión de tu navegador. Al cerrar sesión se pierden, y al volver a entrar con la cuenta de prueba sus datos regresan a los originales.
 
+## Etapa 4: JavaScript
+
+`js/app.js` agrega interacciones en el navegador. Se carga al final del `<body>` de las páginas del sistema, y cada bloque revisa primero si la página tiene sus elementos:
+
+| Dónde | Qué hace JavaScript |
+|-------|---------------------|
+| Login y registro | El botón **Ver** cambia el campo de contraseña entre `password` y `text`, y su clase `activo` |
+| Registro | Antes de enviar, revisa que las dos contraseñas coincidan; si no, cancela el envío y muestra el aviso sin recargar |
+| Ingresos y gastos | Pide confirmación con `confirm()` antes de enviar el formulario de eliminar |
+| Tablas | Un clic en una fila la marca con la clase `seleccionada` (`classList.toggle`); el hover es solo CSS |
+| Historial | Pinta el neto de verde o rojo al cargar la página, leyendo el número que PHP dejó en `data-neto` |
+| Gastos | Filtra la tabla por categoría sin recargar, ocultando filas con la clase `oculto` |
+
+Usa lo visto en clase: `getElementById`, `querySelectorAll` con `forEach`, `addEventListener` con funciones flecha, `classList`, `textContent`, `value` y `parseFloat`. JavaScript solo ayuda: si se desactiva, PHP sigue validando todo.
+
 ## Estructura
 
 ```
@@ -121,7 +136,7 @@ RutaNeta/
 
    ```bash
    cd C:/xampp/htdocs
-   git clone -b etapa-3-php https://github.com/calgo-git/RutaNeta.git RutaNeta
+   git clone -b etapa-4-javascript https://github.com/calgo-git/RutaNeta.git RutaNeta
    ```
 
 2. En el panel de XAMPP pulsa **Start** en **Apache**. Hasta la etapa 4 no se necesita MySQL.
