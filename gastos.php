@@ -2,17 +2,18 @@
 // =====================================================================
 // gastos.php — Alta, listado, subtotales y eliminación de gastos
 // Mismo patrón que ingresos.php:
-//   POST accion=crear    → PHP valida y guarda el gasto
-//   POST accion=eliminar → PHP quita el gasto con ese id
-//   GET                  → tabla de gastos + subtotales por categoría
-// Todavía sin base de datos: los gastos viven en $_SESSION['gastos'].
-// En la etapa 5 MySQL los guarda y calcula los subtotales con GROUP BY.
+//   POST accion=crear    → PHP valida y PDO hace el INSERT
+//   POST accion=eliminar → DELETE con filtro de propiedad
+//   GET                  → tabla de gastos + subtotales por categoría (GROUP BY)
 // =====================================================================
 require_once 'config/sesion.php';
 requerir_login();
+require_once 'config/conexion.php';
 
-// Las 14 categorías válidas (clave) con su texto para la pantalla (valor).
-// El <select> del formulario se pinta desde este mismo arreglo.
+$usuario_id = $_SESSION['usuario_id'];
+
+// Los 14 valores del ENUM de la tabla gastos (clave) con su texto para la pantalla (valor).
+// El <select> del formulario y el del filtro se pintan desde este mismo arreglo.
 $categorias = [
     'gasolina'              => 'Gasolina',
     'aceite'                => 'Aceite',
@@ -29,10 +30,6 @@ $categorias = [
     'datos_internet'        => 'Datos e internet',
     'otros'                 => 'Otros',
 ];
-
-if (!isset($_SESSION['gastos'])) {
-    $_SESSION['gastos'] = [];
-}
 
 $errores = [];
 $datos = [
@@ -52,17 +49,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($accion === 'eliminar') {
         $id = (int) ($_POST['id'] ?? 0);
 
-        // Busca el gasto por su id y lo quita de la sesión
-        $encontrado = false;
-        foreach ($_SESSION['gastos'] as $posicion => $gasto) {
-            if ($gasto['id'] === $id) {
-                unset($_SESSION['gastos'][$posicion]);
-                $encontrado = true;
-                break;
-            }
-        }
+        // Filtro de propiedad: solo se borra si el gasto pertenece al conductor en sesión
+        $borrar = $pdo->prepare('DELETE FROM gastos WHERE id = :id AND usuario_id = :usuario_id');
+        $borrar->execute(['id' => $id, 'usuario_id' => $usuario_id]);
 
-        guardar_mensaje($encontrado ? 'Gasto eliminado.' : 'No se encontró ese gasto en tu cuenta.');
+        guardar_mensaje($borrar->rowCount() === 1 ? 'Gasto eliminado.' : 'No se encontró ese gasto en tu cuenta.');
         header('Location: gastos.php');
         exit;
 
@@ -77,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $monto = filter_var($datos['monto'], FILTER_VALIDATE_FLOAT);
         $fecha = DateTime::createFromFormat('Y-m-d', $datos['fecha']);
 
-        // La categoría debe ser una de las 14 claves de la lista
+        // La categoría debe ser una de las 14 claves del ENUM
         if (!array_key_exists($datos['categoria'], $categorias)) {
             $errores[] = 'Elige una categoría de la lista.';
         }
@@ -92,21 +83,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if (!$errores) {
-            $nuevo_id = 1;
-            foreach ($_SESSION['gastos'] as $gasto) {
-                if ($gasto['id'] >= $nuevo_id) {
-                    $nuevo_id = $gasto['id'] + 1;
-                }
-            }
-
-            $_SESSION['gastos'][] = [
-                'id'          => $nuevo_id,
+            $insertar = $pdo->prepare(
+                'INSERT INTO gastos (usuario_id, categoria, descripcion, monto, fecha, es_fijo)
+                 VALUES (:usuario_id, :categoria, :descripcion, :monto, :fecha, :es_fijo)'
+            );
+            $insertar->execute([
+                'usuario_id'  => $usuario_id,   // de la sesión, nunca del formulario
                 'categoria'   => $datos['categoria'],
                 'descripcion' => $datos['descripcion'] === '' ? null : $datos['descripcion'],
                 'monto'       => $monto,
                 'fecha'       => $datos['fecha'],
                 'es_fijo'     => $datos['es_fijo'],
-            ];
+            ]);
 
             guardar_mensaje('Gasto guardado.');
             header('Location: gastos.php');
@@ -115,31 +103,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-// Todos los gastos, del más reciente al más antiguo
-$gastos = $_SESSION['gastos'];
-usort($gastos, function ($a, $b) {
-    if ($a['fecha'] === $b['fecha']) {
-        return $b['id'] - $a['id'];
-    }
-    return strcmp($b['fecha'], $a['fecha']);
-});
+// Todos los gastos del conductor, del más reciente al más antiguo
+$consulta = $pdo->prepare(
+    'SELECT id, categoria, descripcion, monto, fecha, es_fijo
+     FROM gastos
+     WHERE usuario_id = :usuario_id
+     ORDER BY fecha DESC, id DESC'
+);
+$consulta->execute(['usuario_id' => $usuario_id]);
+$gastos = $consulta->fetchAll();
 
-// Subtotales por categoría: PHP junta los montos de cada categoría
-$acumulado = [];
-foreach ($gastos as $gasto) {
-    $clave = $gasto['categoria'];
-    if (!isset($acumulado[$clave])) {
-        $acumulado[$clave] = ['categoria' => $clave, 'cantidad' => 0, 'subtotal' => 0];
-    }
-    $acumulado[$clave]['cantidad']++;
-    $acumulado[$clave]['subtotal'] += $gasto['monto'];
-}
-
-// De mayor a menor subtotal
-$subtotales = array_values($acumulado);
-usort($subtotales, function ($a, $b) {
-    return $b['subtotal'] <=> $a['subtotal'];
-});
+// Subtotales por categoría: GROUP BY junta las filas de cada categoría y SUM las suma.
+// La BD hace la cuenta; PHP solo la pinta.
+$consulta = $pdo->prepare(
+    'SELECT categoria, COUNT(*) AS cantidad, SUM(monto) AS subtotal
+     FROM gastos
+     WHERE usuario_id = :usuario_id
+     GROUP BY categoria
+     ORDER BY subtotal DESC'
+);
+$consulta->execute(['usuario_id' => $usuario_id]);
+$subtotales = $consulta->fetchAll();
 
 // Total general para calcular el porcentaje de cada categoría
 $total_gastos = 0;

@@ -2,27 +2,25 @@
 // =====================================================================
 // ingresos.php — Alta, listado y eliminación de ingresos
 // Un solo archivo atiende tres casos:
-//   POST accion=crear    → PHP valida y guarda el ingreso
-//   POST accion=eliminar → PHP quita el ingreso con ese id
-//   GET                  → PHP pinta el formulario y la tabla
-// Todavía sin base de datos: los ingresos viven en $_SESSION['ingresos'].
-// En la etapa 5 se guardan en MySQL con INSERT y DELETE.
+//   POST accion=crear    → PHP valida y PDO hace el INSERT
+//   POST accion=eliminar → DELETE solo si el registro es del conductor
+//   GET                  → SELECT y PHP pinta formulario y tabla
 // =====================================================================
 require_once 'config/sesion.php';
 requerir_login();
+require_once 'config/conexion.php';
 
+$usuario_id  = $_SESSION['usuario_id'];
 $plataformas = ['Rappi', 'DiDi', 'Uber', 'Mercado Libre Envíos', 'Amazon Flex', 'Otra'];
 $errores     = [];
 
-// Cada conductor solo tiene en su sesión sus propios ingresos
-if (!isset($_SESSION['ingresos'])) {
-    $_SESSION['ingresos'] = [];
-}
+// La plataforma que el conductor eligió al registrarse aparece preseleccionada
+$consulta = $pdo->prepare('SELECT plataforma FROM usuarios WHERE id = :id');
+$consulta->execute(['id' => $usuario_id]);
 
-// Valores del formulario: por defecto, o lo que escribió el conductor si hubo errores.
-// La plataforma que eligió al registrarse aparece preseleccionada.
+// Valores del formulario: por defecto, o lo que escribió el conductor si hubo errores
 $datos = [
-    'plataforma' => $_SESSION['plataforma'] ?? '',
+    'plataforma' => (string) $consulta->fetchColumn(),
     'monto'      => '',
     'horas_trab' => '0',
     'km_recorr'  => '0',
@@ -39,17 +37,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($accion === 'eliminar') {
         $id = (int) ($_POST['id'] ?? 0);
 
-        // Busca el ingreso por su id y lo quita de la sesión
-        $encontrado = false;
-        foreach ($_SESSION['ingresos'] as $posicion => $ingreso) {
-            if ($ingreso['id'] === $id) {
-                unset($_SESSION['ingresos'][$posicion]);
-                $encontrado = true;
-                break;
-            }
-        }
+        // Filtro de propiedad: aunque alguien cambie el id en el formulario
+        // con DevTools, el DELETE solo borra si el ingreso es suyo.
+        $borrar = $pdo->prepare('DELETE FROM ingresos WHERE id = :id AND usuario_id = :usuario_id');
+        $borrar->execute(['id' => $id, 'usuario_id' => $usuario_id]);
 
-        guardar_mensaje($encontrado ? 'Ingreso eliminado.' : 'No se encontró ese ingreso en tu cuenta.');
+        // rowCount() dice cuántas filas borró: 0 = no existe o es de otra cuenta
+        guardar_mensaje($borrar->rowCount() === 1 ? 'Ingreso eliminado.' : 'No se encontró ese ingreso en tu cuenta.');
         header('Location: ingresos.php');
         exit;
 
@@ -70,7 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // La fecha es válida solo si existe en el calendario (2026-02-30 no pasa)
         $fecha = DateTime::createFromFormat('Y-m-d', $datos['fecha']);
 
-        // Reglas de negocio
+        // Reglas de negocio. Los topes corresponden al tamaño de cada columna DECIMAL.
         if (!in_array($datos['plataforma'], $plataformas, true)) {
             $errores[] = 'Elige una plataforma de la lista.';
         }
@@ -90,24 +84,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errores[] = 'Las notas no pueden pasar de 500 caracteres.';
         }
 
-        // Sin errores: PHP guarda el ingreso con un id nuevo (uno más que el mayor)
+        // Sin errores: PHP pasa los datos a PDO y la BD guarda el ingreso
         if (!$errores) {
-            $nuevo_id = 1;
-            foreach ($_SESSION['ingresos'] as $ingreso) {
-                if ($ingreso['id'] >= $nuevo_id) {
-                    $nuevo_id = $ingreso['id'] + 1;
-                }
-            }
-
-            $_SESSION['ingresos'][] = [
-                'id'         => $nuevo_id,
+            $insertar = $pdo->prepare(
+                'INSERT INTO ingresos (usuario_id, plataforma, monto, horas_trab, km_recorr, fecha, notas)
+                 VALUES (:usuario_id, :plataforma, :monto, :horas, :km, :fecha, :notas)'
+            );
+            $insertar->execute([
+                'usuario_id' => $usuario_id,   // de la sesión, nunca del formulario
                 'plataforma' => $datos['plataforma'],
                 'monto'      => $monto,
-                'horas_trab' => $horas,
-                'km_recorr'  => $km,
+                'horas'      => $horas,
+                'km'         => $km,
                 'fecha'      => $datos['fecha'],
                 'notas'      => $datos['notas'] === '' ? null : $datos['notas'],
-            ];
+            ]);
 
             // Post/Redirect/Get: recargar la página ya no duplica el ingreso
             guardar_mensaje('Ingreso guardado.');
@@ -117,14 +108,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-// Historial completo, del más reciente al más antiguo
-$ingresos = $_SESSION['ingresos'];
-usort($ingresos, function ($a, $b) {
-    if ($a['fecha'] === $b['fecha']) {
-        return $b['id'] - $a['id'];
-    }
-    return strcmp($b['fecha'], $a['fecha']);
-});
+// Historial completo del conductor, del más reciente al más antiguo
+$consulta = $pdo->prepare(
+    'SELECT id, fecha, plataforma, monto, horas_trab, km_recorr, notas
+     FROM ingresos
+     WHERE usuario_id = :usuario_id
+     ORDER BY fecha DESC, id DESC'
+);
+$consulta->execute(['usuario_id' => $usuario_id]);
+$ingresos = $consulta->fetchAll();
 
 $mensaje = tomar_mensaje();
 ?>
