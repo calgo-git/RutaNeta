@@ -1,13 +1,11 @@
 <?php
 // =====================================================================
 // registro.php — Crear cuenta
-// Flujo: formulario → PHP valida → revisa que el email no exista →
-//        password_hash() → guarda la cuenta → redirige a login.php.
-// Todavía sin base de datos: la cuenta se guarda en la sesión del navegador
-// y se pierde al cerrar sesión. En la etapa 5 se guarda en MySQL.
+// Flujo: formulario → PHP valida → PDO revisa que el email no exista →
+//        password_hash() → INSERT → redirige a login.php con mensaje.
 // =====================================================================
 require_once 'config/sesion.php';
-require_once 'config/datos_prueba.php';
+require_once 'config/conexion.php';
 
 // Con la sesión abierta no tiene sentido crear otra cuenta
 if (!empty($_SESSION['usuario_id'])) {
@@ -28,9 +26,6 @@ $email      = trim($_GET['email'] ?? '');
 $plataforma = '';
 $vehiculo   = '';
 
-// Cuentas que existen: la de prueba más las registradas en esta sesión
-$cuentas = array_merge($usuarios_prueba, $_SESSION['usuarios_registrados'] ?? []);
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $nombre     = trim($_POST['nombre'] ?? '');
     $email      = trim($_POST['email'] ?? '');
@@ -42,7 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!validar_csrf()) {
         $errores[] = ERROR_CSRF;
     } else {
-        // Validaciones del servidor: PHP decide si los datos sirven
+        // Validaciones del servidor: JS ayuda al usuario, pero PHP es quien decide
         if ($nombre === '' || mb_strlen($nombre) > 100) {
             $errores[] = 'Escribe tu nombre (máximo 100 caracteres).';
         }
@@ -63,26 +58,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    // El email no se puede repetir: se revisa contra las cuentas que existen
+    // El email no se puede repetir: se revisa antes de insertar para dar un mensaje claro
     if (!$errores) {
-        foreach ($cuentas as $cuenta) {
-            if (strtolower($cuenta['email']) === strtolower($email)) {
-                $errores[] = 'Ya existe una cuenta con ese email. Inicia sesión con ella.';
-                break;
-            }
+        $consulta = $pdo->prepare('SELECT id FROM usuarios WHERE email = :email');
+        $consulta->execute(['email' => $email]);
+        if ($consulta->fetch()) {
+            $errores[] = 'Ya existe una cuenta con ese email. Inicia sesión con ella.';
         }
     }
 
     if (!$errores) {
-        // password_hash() guarda una huella irreversible, nunca la contraseña real
-        $_SESSION['usuarios_registrados'][] = [
-            'id'         => count($cuentas) + 1,
+        // password_hash() guarda una huella irreversible: quien vea la BD no ve la contraseña
+        $hash = password_hash($password, PASSWORD_DEFAULT);
+
+        $insertar = $pdo->prepare(
+            'INSERT INTO usuarios (nombre, email, password, plataforma, vehiculo)
+             VALUES (:nombre, :email, :password, :plataforma, :vehiculo)'
+        );
+        $insertar->execute([
             'nombre'     => $nombre,
             'email'      => $email,
-            'password'   => password_hash($password, PASSWORD_DEFAULT),
+            'password'   => $hash,
             'plataforma' => $plataforma,
             'vehiculo'   => $vehiculo,
-        ];
+        ]);
 
         // Post/Redirect/Get: después de guardar se redirige. Si el usuario
         // recarga login.php, el navegador no vuelve a enviar el registro.
