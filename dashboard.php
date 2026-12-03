@@ -1,39 +1,43 @@
 <?php
 // =====================================================================
 // dashboard.php — Panel principal
-// PHP recorre los movimientos del conductor, suma los del mes actual y
-// pinta 4 KPI más la tabla con los últimos 5 ingresos.
-// Todavía sin base de datos: los movimientos vienen de la sesión.
-// En la etapa 5 estas sumas las hace MySQL.
+// PDO suma los movimientos del mes actual y PHP pinta 4 KPI
+// más la tabla con los últimos 5 ingresos del conductor.
 // =====================================================================
 require_once 'config/sesion.php';
 requerir_login();                       // sin sesión → login.php
+require_once 'config/conexion.php';
 
-$ingresos = $_SESSION['ingresos'] ?? [];
-$gastos   = $_SESSION['gastos'] ?? [];
+// El id SIEMPRE sale de la sesión, nunca de un formulario ni de la URL
+$usuario_id = $_SESSION['usuario_id'];
 
 // Mes actual como rango: del día 1 al día 1 del mes siguiente (sin incluirlo).
-// Las fechas en formato AAAA-MM-DD se pueden comparar como texto.
-$inicio = date('Y-m-01');
-$fin    = date('Y-m-01', strtotime('first day of next month'));
+// Comparar fecha >= inicio AND fecha < fin aprovecha el índice (usuario_id, fecha).
+$rango = [
+    'usuario_id' => $usuario_id,
+    'inicio'     => date('Y-m-01'),
+    'fin'        => date('Y-m-01', strtotime('first day of next month')),
+];
 
-// KPI 1 y 4: ingresos y horas del mes
-$ingresos_mes = 0;
-$horas_mes    = 0;
-foreach ($ingresos as $ingreso) {
-    if ($ingreso['fecha'] >= $inicio && $ingreso['fecha'] < $fin) {
-        $ingresos_mes += $ingreso['monto'];
-        $horas_mes    += $ingreso['horas_trab'];
-    }
-}
+// KPI 1 y 4: ingresos y horas del mes, en una sola consulta
+$consulta = $pdo->prepare(
+    'SELECT COALESCE(SUM(monto), 0) AS total, COALESCE(SUM(horas_trab), 0) AS horas
+     FROM ingresos
+     WHERE usuario_id = :usuario_id AND fecha >= :inicio AND fecha < :fin'
+);
+$consulta->execute($rango);
+$fila = $consulta->fetch();
+$ingresos_mes = (float) $fila['total'];
+$horas_mes    = (float) $fila['horas'];
 
 // KPI 2: gastos del mes (fijos y variables cuentan igual)
-$gastos_mes = 0;
-foreach ($gastos as $gasto) {
-    if ($gasto['fecha'] >= $inicio && $gasto['fecha'] < $fin) {
-        $gastos_mes += $gasto['monto'];
-    }
-}
+$consulta = $pdo->prepare(
+    'SELECT COALESCE(SUM(monto), 0)
+     FROM gastos
+     WHERE usuario_id = :usuario_id AND fecha >= :inicio AND fecha < :fin'
+);
+$consulta->execute($rango);
+$gastos_mes = (float) $consulta->fetchColumn();
 
 // KPI 3: la regla central de RutaNeta.
 // round() quita restos como 0.0000001 que deja la resta de decimales en PHP.
@@ -47,14 +51,16 @@ if ($neto_mes > 0) {
     $clase_neto = 'negativo';
 }
 
-// Últimos 5 ingresos: se ordenan del más reciente al más antiguo y se toman 5
-usort($ingresos, function ($a, $b) {
-    if ($a['fecha'] === $b['fecha']) {
-        return $b['id'] - $a['id'];
-    }
-    return strcmp($b['fecha'], $a['fecha']);
-});
-$ultimos = array_slice($ingresos, 0, 5);
+// Últimos 5 ingresos del conductor
+$consulta = $pdo->prepare(
+    'SELECT fecha, plataforma, monto, horas_trab, km_recorr
+     FROM ingresos
+     WHERE usuario_id = :usuario_id
+     ORDER BY fecha DESC, id DESC
+     LIMIT 5'
+);
+$consulta->execute(['usuario_id' => $usuario_id]);
+$ultimos = $consulta->fetchAll();
 
 // Nombre del mes en español para el encabezado
 $nombres_meses = [1 => 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',

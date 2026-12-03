@@ -1,13 +1,15 @@
 <?php
 // =====================================================================
 // historial.php — Reporte mensual comparativo
-// El <input type="month"> manda el mes por GET. PHP suma ingresos y gastos
-// de los 6 meses que terminan en el mes elegido y arma la tabla.
-// Todavía sin base de datos: los movimientos vienen de la sesión.
-// En la etapa 5 MySQL hace las sumas con GROUP BY.
+// El <input type="month"> manda el mes por GET. PDO suma ingresos y gastos
+// de los 6 meses que terminan en el mes elegido y PHP arma la tabla.
+// JS (js/app.js) pinta el neto de verde o rojo con el valor de data-neto.
 // =====================================================================
 require_once 'config/sesion.php';
 requerir_login();
+require_once 'config/conexion.php';
+
+$usuario_id = $_SESSION['usuario_id'];
 
 $nombres_meses = [1 => 'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio',
                   'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -21,8 +23,9 @@ if (!$inicio_mes || $inicio_mes->format('Y-m') !== $mes) {
     $inicio_mes = DateTime::createFromFormat('!Y-m', $mes);
 }
 
-// Ventana de 6 meses que termina en el mes elegido
+// Ventana de 6 meses que termina en el mes elegido: [inicio_ventana, fin_ventana)
 $inicio_ventana = (clone $inicio_mes)->modify('-5 months');
+$fin_ventana    = (clone $inicio_mes)->modify('+1 month');
 
 // Una fila en ceros por cada mes: así los meses sin movimientos también aparecen
 $meses = [];
@@ -32,19 +35,34 @@ for ($i = 0; $i < 6; $i++) {
     $cursor->modify('+1 month');
 }
 
-// PHP recorre los movimientos y suma cada uno en su mes.
-// Los primeros 7 caracteres de la fecha (AAAA-MM) dicen a qué mes pertenece.
-foreach ($_SESSION['ingresos'] ?? [] as $ingreso) {
-    $clave = substr($ingreso['fecha'], 0, 7);
-    if (isset($meses[$clave])) {
-        $meses[$clave]['ingresos'] += $ingreso['monto'];
-    }
+$parametros = [
+    'usuario_id' => $usuario_id,
+    'inicio'     => $inicio_ventana->format('Y-m-d'),
+    'fin'        => $fin_ventana->format('Y-m-d'),
+];
+
+// SUM agrupado por mes: una consulta trae los ingresos de los 6 meses
+$consulta = $pdo->prepare(
+    "SELECT DATE_FORMAT(fecha, '%Y-%m') AS mes, SUM(monto) AS total
+     FROM ingresos
+     WHERE usuario_id = :usuario_id AND fecha >= :inicio AND fecha < :fin
+     GROUP BY mes"
+);
+$consulta->execute($parametros);
+foreach ($consulta->fetchAll() as $fila) {
+    $meses[$fila['mes']]['ingresos'] = (float) $fila['total'];
 }
-foreach ($_SESSION['gastos'] ?? [] as $gasto) {
-    $clave = substr($gasto['fecha'], 0, 7);
-    if (isset($meses[$clave])) {
-        $meses[$clave]['gastos'] += $gasto['monto'];
-    }
+
+// Lo mismo para los gastos
+$consulta = $pdo->prepare(
+    "SELECT DATE_FORMAT(fecha, '%Y-%m') AS mes, SUM(monto) AS total
+     FROM gastos
+     WHERE usuario_id = :usuario_id AND fecha >= :inicio AND fecha < :fin
+     GROUP BY mes"
+);
+$consulta->execute($parametros);
+foreach ($consulta->fetchAll() as $fila) {
+    $meses[$fila['mes']]['gastos'] = (float) $fila['total'];
 }
 
 // Ganancia neta de cada mes = ingresos − gastos, y totales de la ventana.
