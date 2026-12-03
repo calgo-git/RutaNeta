@@ -232,7 +232,7 @@ $mensaje = tomar_mensaje();
                     <p class="vacio">Todavía no hay ingresos. Usa el formulario de arriba para registrar el primero.</p>
                 <?php else: ?>
                     <div class="tabla-scroll">
-                        <table class="tabla">
+                        <table class="tabla tabla-seleccionable">
                             <thead>
                                 <tr>
                                     <th scope="col">Fecha</th>
@@ -255,7 +255,7 @@ $mensaje = tomar_mensaje();
                                         <td class="num"><?= number_format((float) $ingreso['km_recorr'], 1) ?></td>
                                         <td><?= htmlspecialchars($ingreso['notas'] ?? '') ?></td>
                                         <td class="acciones">
-                                            <!-- Eliminar es un POST con token CSRF -->
+                                            <!-- Eliminar es un POST con token CSRF; js/app.js pide confirmación antes de enviarlo -->
                                             <form method="post" action="ingresos.php" class="form-eliminar">
                                                 <?= campo_csrf() ?>
                                                 <input type="hidden" name="accion" value="eliminar">
@@ -272,5 +272,7 @@ $mensaje = tomar_mensaje();
             </section>
         </main>
     </div>
+
+    <script src="js/app.js"></script>
 </body>
 </html>

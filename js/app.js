@@ -55,3 +55,34 @@ if (formRegistro) {
     });
 }
 
+// ---------------------------------------------------------------------
+// 3. Confirmar antes de eliminar (ingresos y gastos)
+// Si el conductor pulsa Cancelar, el formulario de eliminar no se envía.
+// ---------------------------------------------------------------------
+const formsEliminar = document.querySelectorAll('.form-eliminar');
+
+formsEliminar.forEach((form) => {
+    form.addEventListener('submit', (evento) => {
+        const seguro = confirm('¿Eliminar este registro? No se puede deshacer.');
+
+        if (!seguro) {
+            evento.preventDefault();
+        }
+    });
+});
+
+// ---------------------------------------------------------------------
+// 4. Resaltar la fila en la que haces clic (el hover lo hace CSS)
+// ---------------------------------------------------------------------
+const filasSeleccionables = document.querySelectorAll('.tabla-seleccionable tbody tr');
+
+filasSeleccionables.forEach((fila) => {
+    fila.addEventListener('click', (evento) => {
+        // Un clic en el botón Eliminar no debe marcar la fila
+        if (evento.target.tagName === 'BUTTON') {
+            return;
+        }
+        fila.classList.toggle('seleccionada');
+    });
+});
+

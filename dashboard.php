@@ -137,7 +137,7 @@ $mes_texto = $nombres_meses[(int) date('n')] . ' de ' . date('Y');
                     <p class="vacio">Aún no registras ingresos. <a href="ingresos.php">Registra el primero</a>.</p>
                 <?php else: ?>
                     <div class="tabla-scroll">
-                        <table class="tabla">
+                        <table class="tabla tabla-seleccionable">
                             <thead>
                                 <tr>
                                     <th scope="col">Fecha</th>
@@ -164,5 +164,7 @@ $mes_texto = $nombres_meses[(int) date('n')] . ' de ' . date('Y');
             </section>
         </main>
     </div>
+
+    <script src="js/app.js"></script>
 </body>
 </html>
