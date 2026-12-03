@@ -21,9 +21,9 @@ El proyecto sigue el orden de la clase: HTML → CSS → PHP → JavaScript → 
 | 3 | `etapa-3-php` | Sesiones, login, validaciones y cálculos con PHP, sin base de datos | Lista |
 | 4 | `etapa-4-javascript` | Interacciones con JavaScript | Lista |
 | 5 | `etapa-5-base-datos` | Base de datos MySQL y conexión PDO | Lista |
-| 6 | `etapa-6-final` | Pruebas de seguridad, logo final y entrega | Pendiente |
+| 6 | `etapa-6-final` | Pruebas de seguridad, logo final y entrega | Lista |
 
-Cada rama nace de la anterior y funciona por sí sola. `main` solo recibe el merge de la entrega final.
+Cada rama nace de la anterior y funciona por sí sola. `main` contiene la entrega final (v1.0), que llegó con el merge de `etapa-6-final`.
 
 ## Etapa 1: HTML
 
@@ -130,6 +130,46 @@ Qué hace cada página con la base de datos:
 
 Todas las consultas usan `prepare()` con parámetros, y todas filtran por el `usuario_id` de la sesión. En el `DELETE`, ese filtro evita que alguien borre registros de otra cuenta cambiando el `id` en el formulario. `config/datos_prueba.php` se borró porque ya no hace falta.
 
+## Etapa 6: entrega final
+
+- **Sesión endurecida** en `config/sesion.php`: la cookie de sesión es `HttpOnly` (JavaScript no la puede leer) y `SameSite=Lax` (no viaja en formularios que vienen de otros sitios), y la cabecera `X-Frame-Options: DENY` impide cargar RutaNeta dentro de un iframe ajeno.
+- **Logo final:** `logo.png` recortado y con fondo transparente.
+- **JavaScript revisado:** `js/app.js` no tiene código muerto ni listas propias; no necesitó cambios.
+
+### Pruebas de seguridad
+
+Resultados del 03/12/2026, con PHP 8.3, MariaDB 10.11 (los mismos motores de XAMPP) y un navegador real. No se ejecutaron dentro de XAMPP.
+
+| Prueba | Cómo se hizo | Resultado |
+|--------|--------------|-----------|
+| Abrir páginas internas sin sesión | Pedir `dashboard.php`, `ingresos.php`, `gastos.php` e `historial.php` sin haber iniciado sesión | Las 4 redirigen a `login.php`. **Pasa** |
+| Borrar un registro de otro usuario cambiando el `id` | Con otra cuenta, cambiar con F12 el `<input name="id">` de una fila por `1` (un registro del usuario demo) y pulsar Eliminar, en ingresos y en gastos | "No se encontró ese ingreso / gasto en tu cuenta." y el registro del demo sigue en la BD. **Pasa** |
+| Enviar un formulario sin token CSRF | Borrar con F12 el `<input name="csrf_token">` y enviar registro, login, alta de ingreso y alta de gasto | Los 4 responden 403 con "El formulario expiró o no vino de RutaNeta…" y no guardan nada. **Pasa** |
+| Inyección SQL en el login | Escribir `' OR '1'='1` como email y contraseña | "Email o contraseña incorrectos." **Pasa** |
+| HTML en los campos de texto | Guardar `<script>alert(1)</script>` en las notas de un ingreso | Se muestra como texto, no se ejecuta. **Pasa** |
+| Cookie de sesión | Revisar `PHPSESSID` en F12 → Application → Cookies | `HttpOnly` y `SameSite=Lax`; JavaScript no la ve. **Pasa** |
+| RutaNeta dentro de un iframe | Cargar `login.php` en un `<iframe>` de otra página | El navegador lo bloquea. **Pasa** |
+
+También pasó el recorrido completo: registro → login → registrar ingreso → registrar gasto → panel → historial → eliminar → cerrar sesión, y lo registrado sigue guardado al volver a entrar.
+
+### Revisión de consistencia
+
+| Lista | Base de datos | Formularios | JavaScript |
+|-------|---------------|-------------|------------|
+| Plataformas (6) | `VARCHAR(50)`; PHP solo acepta la lista | El mismo arreglo en `registro.php` e `ingresos.php` | No tiene lista propia |
+| Vehículos (4) | `VARCHAR(50)`; PHP solo acepta la lista | Arreglo en `registro.php` | No tiene lista propia |
+| Categorías (14) | `ENUM` en `sql/rutaneta.sql` | `$categorias` en `gastos.php`, con las mismas 14 claves y en el mismo orden | Lee `data-categoria` del HTML |
+
+### Seguridad aplicada
+
+- Contraseñas con `password_hash()` y `password_verify()`.
+- `requerir_login()` al inicio de cada página interna.
+- Todas las consultas con PDO, `prepare()` y parámetros.
+- Toda lectura y borrado filtra por el `usuario_id` de la sesión, nunca por un dato del formulario o de la URL.
+- Token CSRF en todos los formularios POST, comparado con `hash_equals()`; eliminar siempre es POST.
+- Salidas escapadas con `htmlspecialchars()`.
+- Sesión regenerada al iniciar sesión, cookie `HttpOnly` y `SameSite=Lax`, y `X-Frame-Options: DENY`.
+
 ## Estructura
 
 ```
@@ -158,11 +198,11 @@ RutaNeta/
 
 ## Cómo verlo en XAMPP
 
-1. Clona el proyecto dentro de `htdocs`:
+1. Clona el proyecto dentro de `htdocs` (la versión final está en `main`; para ver una etapa agrega `-b` y el nombre de su rama, por ejemplo `-b etapa-3-php`):
 
    ```bash
    cd C:/xampp/htdocs
-   git clone -b etapa-5-base-datos https://github.com/calgo-git/RutaNeta.git RutaNeta
+   git clone https://github.com/calgo-git/RutaNeta.git RutaNeta
    ```
 
 2. En el panel de XAMPP pulsa **Start** en **Apache** y en **MySQL**.
