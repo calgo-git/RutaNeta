@@ -18,7 +18,7 @@ El proyecto sigue el orden de la clase: HTML → CSS → PHP → JavaScript → 
 |-------|------|-----------|--------|
 | 1 | `etapa-1-html` | Estructura del proyecto y HTML de todas las páginas | Lista |
 | 2 | `etapa-2-css` | Landing con CSS Grid y sistema interno con Flexbox | Lista |
-| 3 | `etapa-3-php` | Sesiones, login, validaciones y cálculos con PHP, sin base de datos | Pendiente |
+| 3 | `etapa-3-php` | Sesiones, login, validaciones y cálculos con PHP, sin base de datos | Lista |
 | 4 | `etapa-4-javascript` | Interacciones con JavaScript | Pendiente |
 | 5 | `etapa-5-base-datos` | Base de datos MySQL y conexión PDO | Pendiente |
 | 6 | `etapa-6-final` | Pruebas de seguridad, logo final y entrega | Pendiente |
@@ -38,9 +38,9 @@ Ya existe el HTML semántico de todas las pantallas:
 | `historial.php` | Selector de mes y comparativa de 6 meses |
 | `logout.php` | Pantalla de salida |
 
-Todavía no hay lógica: los formularios solo llevan a la pantalla siguiente y las tablas muestran datos de ejemplo fijos. Las páginas del sistema ya tienen extensión `.php` porque en la etapa 3 reciben código PHP; por ahora Apache las envía como HTML.
+En esta etapa los formularios solo llevaban a la pantalla siguiente y las tablas mostraban datos de ejemplo fijos. Las páginas del sistema ya tenían extensión `.php` porque en la etapa 3 reciben código PHP.
 
-Los archivos que se construyen más adelante (`js/app.js`, `config/` y `sql/`) ya existen con una cabecera que dice en qué etapa se completan.
+Los archivos que se construyen más adelante (`js/app.js`, `config/conexion.php` y `sql/`) ya existen con una cabecera que dice en qué etapa se completan.
 
 ## Etapa 2: CSS
 
@@ -69,6 +69,25 @@ Las dos usan las variables de la paleta (`--color-primario`, `--color-secundario
 - El verde y el rojo se usan como fondo, no como color de letra.
 - El logo va siempre sobre fondo blanco, porque su parte oscura desaparece sobre el azul noche.
 
+## Etapa 3: PHP (sin base de datos)
+
+PHP ya procesa los formularios, mantiene la sesión y hace los cálculos. Todavía no hay MySQL: los datos viven en arreglos de PHP y en la sesión.
+
+| Archivo | Qué hace |
+|---------|----------|
+| `config/sesion.php` | Arranca la sesión en cada página, fija la hora de México y ofrece `requerir_login()`, el token CSRF y los mensajes que se muestran una sola vez |
+| `config/datos_prueba.php` | La cuenta de prueba y sus 5 ingresos y 8 gastos, con fechas del mes actual y el anterior. Se borra en la etapa 5 |
+| `registro.php` | Valida los datos, revisa que el email no exista, guarda la contraseña con `password_hash()` y redirige al login |
+| `login.php` | Busca la cuenta por email, compara con `password_verify()`, regenera el id de sesión y guarda al conductor en `$_SESSION` |
+| `logout.php` | Vacía y destruye la sesión y regresa al login |
+| `dashboard.php` | Suma los ingresos, gastos y horas del mes actual y calcula la ganancia neta |
+| `ingresos.php` y `gastos.php` | Registran, listan y eliminan movimientos, con las validaciones del servidor; gastos calcula subtotales por categoría |
+| `historial.php` | Suma por mes los 6 meses que terminan en el mes elegido |
+
+Reglas que ya se cumplen: `requerir_login()` en cada página interna, token CSRF en cada formulario POST (sin él responde 403), eliminar siempre por POST, `htmlspecialchars()` en todo lo que se imprime y Post/Redirect/Get después de guardar o borrar.
+
+**Lo que falta y por qué importa la etapa 5:** sin base de datos, una cuenta nueva y los movimientos que registres viven solo en la sesión de tu navegador. Al cerrar sesión se pierden, y al volver a entrar con la cuenta de prueba sus datos regresan a los originales.
+
 ## Estructura
 
 ```
@@ -86,6 +105,7 @@ RutaNeta/
 ├── README.md            ← Este archivo
 ├── config/
 │   ├── conexion.php     ← Conexión PDO a MySQL
+│   ├── datos_prueba.php ← Datos de prueba sin BD (etapas 3 y 4)
 │   └── sesion.php       ← Guardia de sesión y tokens CSRF
 ├── css/
 │   └── estilos.css      ← Estilos del sistema interno
@@ -101,10 +121,14 @@ RutaNeta/
 
    ```bash
    cd C:/xampp/htdocs
-   git clone -b etapa-2-css https://github.com/calgo-git/RutaNeta.git RutaNeta
+   git clone -b etapa-3-php https://github.com/calgo-git/RutaNeta.git RutaNeta
    ```
 
-2. En el panel de XAMPP pulsa **Start** en **Apache**. En esta etapa no se necesita MySQL.
-3. Abre `http://localhost/RutaNeta/`.
+2. En el panel de XAMPP pulsa **Start** en **Apache**. Hasta la etapa 4 no se necesita MySQL.
+3. Abre `http://localhost/RutaNeta/` y entra con el usuario de prueba:
 
-Recorrido: en la landing, "Ya tengo cuenta" lleva al login, "Entrar" lleva al panel y el menú lateral recorre Ingresos, Gastos e Historial. "Cerrar sesión" muestra la pantalla de salida.
+   | Email | Contraseña |
+   |-------|------------|
+   | `demo@rutaneta.test` | `demo1234` |
+
+   Con los datos de prueba, el panel muestra $3,080.00 de ingresos, $2,389.00 de gastos, $691.00 de ganancia neta y 16.0 horas.
