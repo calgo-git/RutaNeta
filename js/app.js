@@ -86,3 +86,50 @@ filasSeleccionables.forEach((fila) => {
     });
 });
 
+// ---------------------------------------------------------------------
+// 5. Historial: pintar el neto de verde o rojo al cargar la página
+// PHP deja el número en el atributo data-neto; JS lo lee y elige la clase.
+// ---------------------------------------------------------------------
+const celdasNeto = document.querySelectorAll('[data-neto]');
+
+celdasNeto.forEach((celda) => {
+    const neto = parseFloat(celda.dataset.neto);
+
+    if (neto > 0) {
+        celda.classList.add('positivo');
+    } else if (neto < 0) {
+        celda.classList.add('negativo');
+    }
+});
+
+// ---------------------------------------------------------------------
+// 6. Gastos: filtrar la tabla por categoría sin recargar la página
+// Cada fila trae su categoría en data-categoria.
+// ---------------------------------------------------------------------
+const filtroCategoria = document.getElementById('filtro-categoria');
+
+if (filtroCategoria) {
+    const filasGastos = document.querySelectorAll('#tabla-gastos tbody tr');
+    const sinResultados = document.getElementById('sin-resultados');
+
+    filtroCategoria.addEventListener('change', () => {
+        const elegida = filtroCategoria.value;
+        let visibles = 0;
+
+        filasGastos.forEach((fila) => {
+            if (elegida === 'todas' || fila.dataset.categoria === elegida) {
+                fila.classList.remove('oculto');
+                visibles++;
+            } else {
+                fila.classList.add('oculto');
+            }
+        });
+
+        // Si ninguna fila coincide, aparece el aviso "sin resultados"
+        if (visibles === 0) {
+            sinResultados.classList.remove('oculto');
+        } else {
+            sinResultados.classList.add('oculto');
+        }
+    });
+}

@@ -104,7 +104,7 @@ $elegido_texto = $nombres_meses[(int) $inicio_mes->format('n')] . ' ' . $inicio_
                 </form>
             </section>
 
-            <!-- Resumen del mes elegido -->
+            <!-- Resumen del mes elegido; data-neto lleva el número crudo para que JS lo lea -->
             <section class="kpis" aria-label="Resumen de <?= htmlspecialchars($elegido_texto) ?>">
                 <article class="kpi">
                     <h2>Ingresos · <?= htmlspecialchars($elegido_texto) ?></h2>
@@ -114,7 +114,7 @@ $elegido_texto = $nombres_meses[(int) $inicio_mes->format('n')] . ' ' . $inicio_
                     <h2>Gastos · <?= htmlspecialchars($elegido_texto) ?></h2>
                     <p class="kpi-valor">$<?= number_format($elegido['gastos'], 2) ?></p>
                 </article>
-                <article class="kpi">
+                <article class="kpi" data-neto="<?= number_format($elegido['neto'], 2, '.', '') ?>">
                     <h2>Neto · <?= htmlspecialchars($elegido_texto) ?></h2>
                     <p class="kpi-valor"><?= $elegido['neto'] < 0 ? '−' : '' ?>$<?= number_format(abs($elegido['neto']), 2) ?></p>
                 </article>
@@ -139,7 +139,7 @@ $elegido_texto = $nombres_meses[(int) $inicio_mes->format('n')] . ' ' . $inicio_
                                     <td><?= $nombres_meses[(int) $fecha_mes->format('n')] . ' ' . $fecha_mes->format('Y') ?></td>
                                     <td class="num">$<?= number_format($valores['ingresos'], 2) ?></td>
                                     <td class="num">$<?= number_format($valores['gastos'], 2) ?></td>
-                                    <td class="num celda-neto">
+                                    <td class="num celda-neto" data-neto="<?= number_format($valores['neto'], 2, '.', '') ?>">
                                         <?= $valores['neto'] < 0 ? '−' : '' ?>$<?= number_format(abs($valores['neto']), 2) ?>
                                     </td>
                                 </tr>
@@ -150,7 +150,7 @@ $elegido_texto = $nombres_meses[(int) $inicio_mes->format('n')] . ' ' . $inicio_
                                 <th scope="row">Total 6 meses</th>
                                 <td class="num">$<?= number_format($totales['ingresos'], 2) ?></td>
                                 <td class="num">$<?= number_format($totales['gastos'], 2) ?></td>
-                                <td class="num celda-neto">
+                                <td class="num celda-neto" data-neto="<?= number_format($totales['neto'], 2, '.', '') ?>">
                                     <?= $totales['neto'] < 0 ? '−' : '' ?>$<?= number_format(abs($totales['neto']), 2) ?>
                                 </td>
                             </tr>
@@ -160,5 +160,7 @@ $elegido_texto = $nombres_meses[(int) $inicio_mes->format('n')] . ' ' . $inicio_
             </section>
         </main>
     </div>
+
+    <script src="js/app.js"></script>
 </body>
 </html>
