@@ -1,22 +1,21 @@
-<!DOCTYPE html>
-<!-- =====================================================================
-     logout.php — Cerrar sesión
-     Etapa 1: solo una pantalla de salida. En la etapa 3 PHP borra la sesión
-     y redirige al login sin mostrar HTML.
-     ===================================================================== -->
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sesión cerrada · RutaNeta</title>
-    <link rel="stylesheet" href="css/estilos.css">
-</head>
-<body class="pagina-acceso">
-    <main class="tarjeta-acceso">
-        <a href="index.html" class="acceso-logo"><img src="logo.png" alt="RutaNeta, ir a la página principal"></a>
-        <h1>Cerraste sesión</h1>
-        <p class="acceso-intro">¡Buen camino!</p>
-        <a href="login.php" class="btn btn-primario btn-bloque">Volver a iniciar sesión</a>
-    </main>
-</body>
-</html>
+<?php
+// =====================================================================
+// logout.php — Cerrar sesión
+// No pinta HTML: borra la sesión y regresa a login.php.
+// Mientras no hay base de datos (etapas 3 y 4), esto también borra las
+// cuentas registradas y los movimientos, porque viven en la sesión.
+// =====================================================================
+require_once 'config/sesion.php';
+
+// 1) Vacía los datos de la sesión (usuario_id, nombre, token CSRF...)
+$_SESSION = [];
+
+// 2) Borra la cookie de sesión del navegador para no dejar un id viejo
+setcookie(session_name(), '', time() - 3600, '/');
+
+// 3) Destruye la sesión en el servidor
+session_destroy();
+
+// login.php ve ?salida=1 y muestra "Cerraste sesión"
+header('Location: login.php?salida=1');
+exit;

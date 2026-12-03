@@ -1,9 +1,98 @@
+<?php
+// =====================================================================
+// registro.php — Crear cuenta
+// Flujo: formulario → PHP valida → revisa que el email no exista →
+//        password_hash() → guarda la cuenta → redirige a login.php.
+// Todavía sin base de datos: la cuenta se guarda en la sesión del navegador
+// y se pierde al cerrar sesión. En la etapa 5 se guarda en MySQL.
+// =====================================================================
+require_once 'config/sesion.php';
+require_once 'config/datos_prueba.php';
+
+// Con la sesión abierta no tiene sentido crear otra cuenta
+if (!empty($_SESSION['usuario_id'])) {
+    header('Location: dashboard.php');
+    exit;
+}
+
+// Listas cerradas: PHP solo acepta estas opciones, las mismas que pinta el <select>
+$plataformas = ['Rappi', 'DiDi', 'Uber', 'Mercado Libre Envíos', 'Amazon Flex', 'Otra'];
+$vehiculos   = ['Auto', 'Motocicleta', 'Bicicleta', 'Otro'];
+
+$errores = [];
+
+// Valores iniciales. Si vienes del formulario de la landing, index.html
+// mandó nombre y email por GET y aquí se precargan.
+$nombre     = trim($_GET['nombre'] ?? '');
+$email      = trim($_GET['email'] ?? '');
+$plataforma = '';
+$vehiculo   = '';
+
+// Cuentas que existen: la de prueba más las registradas en esta sesión
+$cuentas = array_merge($usuarios_prueba, $_SESSION['usuarios_registrados'] ?? []);
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $nombre     = trim($_POST['nombre'] ?? '');
+    $email      = trim($_POST['email'] ?? '');
+    $plataforma = $_POST['plataforma'] ?? '';
+    $vehiculo   = $_POST['vehiculo'] ?? '';
+    $password   = $_POST['password'] ?? '';
+    $confirmar  = $_POST['confirmar'] ?? '';
+
+    if (!validar_csrf()) {
+        $errores[] = ERROR_CSRF;
+    } else {
+        // Validaciones del servidor: PHP decide si los datos sirven
+        if ($nombre === '' || mb_strlen($nombre) > 100) {
+            $errores[] = 'Escribe tu nombre (máximo 100 caracteres).';
+        }
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email) > 150) {
+            $errores[] = 'Escribe un email válido.';
+        }
+        if (!in_array($plataforma, $plataformas, true)) {
+            $errores[] = 'Elige una plataforma de la lista.';
+        }
+        if (!in_array($vehiculo, $vehiculos, true)) {
+            $errores[] = 'Elige un vehículo de la lista.';
+        }
+        if (strlen($password) < 8) {
+            $errores[] = 'La contraseña debe tener al menos 8 caracteres.';
+        }
+        if ($password !== $confirmar) {
+            $errores[] = 'Las contraseñas no coinciden.';
+        }
+    }
+
+    // El email no se puede repetir: se revisa contra las cuentas que existen
+    if (!$errores) {
+        foreach ($cuentas as $cuenta) {
+            if (strtolower($cuenta['email']) === strtolower($email)) {
+                $errores[] = 'Ya existe una cuenta con ese email. Inicia sesión con ella.';
+                break;
+            }
+        }
+    }
+
+    if (!$errores) {
+        // password_hash() guarda una huella irreversible, nunca la contraseña real
+        $_SESSION['usuarios_registrados'][] = [
+            'id'         => count($cuentas) + 1,
+            'nombre'     => $nombre,
+            'email'      => $email,
+            'password'   => password_hash($password, PASSWORD_DEFAULT),
+            'plataforma' => $plataforma,
+            'vehiculo'   => $vehiculo,
+        ];
+
+        // Post/Redirect/Get: después de guardar se redirige. Si el usuario
+        // recarga login.php, el navegador no vuelve a enviar el registro.
+        guardar_mensaje('¡Cuenta creada! Ya puedes iniciar sesión.');
+        header('Location: login.php');
+        exit;
+    }
+}
+?>
 <!DOCTYPE html>
-<!-- =====================================================================
-     registro.php — Crear cuenta
-     Etapa 1: solo HTML. Crear cuenta lleva al login; en la etapa 3 PHP
-     valida los datos y guarda la contraseña con password_hash().
-     ===================================================================== -->
 <html lang="es">
 <head>
     <meta charset="UTF-8">
@@ -17,31 +106,42 @@
         <h1>Crea tu cuenta</h1>
         <p class="acceso-intro">Registra lo que ganas y lo que gastas. RutaNeta te dice cuánto te queda de verdad.</p>
 
-        <!-- Por ahora el formulario manda al login. En la etapa 3 cambia a
-             action="registro.php" para que PHP procese la cuenta. -->
-        <form method="post" action="login.php" class="formulario">
+        <?php if ($errores): ?>
+            <!-- PHP pinta aquí los errores de validación; el formulario conserva lo escrito -->
+            <div class="alerta alerta-error" role="alert">
+                <ul>
+                    <?php foreach ($errores as $error): ?>
+                        <li><?= htmlspecialchars($error) ?></li>
+                    <?php endforeach; ?>
+                </ul>
+            </div>
+        <?php endif; ?>
+
+        <form method="post" action="registro.php" class="formulario">
+            <?= campo_csrf() ?>
+
             <div class="campo">
                 <label for="nombre">Nombre</label>
-                <input type="text" id="nombre" name="nombre" maxlength="100" required autocomplete="name">
+                <input type="text" id="nombre" name="nombre" maxlength="100" required
+                       autocomplete="name" value="<?= htmlspecialchars($nombre) ?>">
             </div>
 
             <div class="campo">
                 <label for="email">Email</label>
-                <input type="email" id="email" name="email" maxlength="150" required autocomplete="email">
+                <input type="email" id="email" name="email" maxlength="150" required
+                       autocomplete="email" value="<?= htmlspecialchars($email) ?>">
             </div>
 
             <div class="fila-campos">
                 <div class="campo">
                     <label for="plataforma">Plataforma principal</label>
-                    <!-- Las 6 plataformas válidas del sistema -->
                     <select id="plataforma" name="plataforma" required>
                         <option value="">Elige una</option>
-                        <option value="Rappi">Rappi</option>
-                        <option value="DiDi">DiDi</option>
-                        <option value="Uber">Uber</option>
-                        <option value="Mercado Libre Envíos">Mercado Libre Envíos</option>
-                        <option value="Amazon Flex">Amazon Flex</option>
-                        <option value="Otra">Otra</option>
+                        <?php foreach ($plataformas as $opcion): ?>
+                            <option value="<?= htmlspecialchars($opcion) ?>" <?= $opcion === $plataforma ? 'selected' : '' ?>>
+                                <?= htmlspecialchars($opcion) ?>
+                            </option>
+                        <?php endforeach; ?>
                     </select>
                 </div>
 
@@ -49,10 +149,11 @@
                     <label for="vehiculo">Vehículo</label>
                     <select id="vehiculo" name="vehiculo" required>
                         <option value="">Elige uno</option>
-                        <option value="Auto">Auto</option>
-                        <option value="Motocicleta">Motocicleta</option>
-                        <option value="Bicicleta">Bicicleta</option>
-                        <option value="Otro">Otro</option>
+                        <?php foreach ($vehiculos as $opcion): ?>
+                            <option value="<?= htmlspecialchars($opcion) ?>" <?= $opcion === $vehiculo ? 'selected' : '' ?>>
+                                <?= htmlspecialchars($opcion) ?>
+                            </option>
+                        <?php endforeach; ?>
                     </select>
                 </div>
             </div>
