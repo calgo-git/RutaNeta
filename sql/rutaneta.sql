@@ -1,0 +1,1 @@
+-- sql/rutaneta.sql — Script de la base de datos. Se construye en la etapa 5.
