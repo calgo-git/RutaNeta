@@ -20,7 +20,7 @@ El proyecto sigue el orden de la clase: HTML → CSS → PHP → JavaScript → 
 | 2 | `etapa-2-css` | Landing con CSS Grid y sistema interno con Flexbox | Lista |
 | 3 | `etapa-3-php` | Sesiones, login, validaciones y cálculos con PHP, sin base de datos | Lista |
 | 4 | `etapa-4-javascript` | Interacciones con JavaScript | Lista |
-| 5 | `etapa-5-base-datos` | Base de datos MySQL y conexión PDO | Pendiente |
+| 5 | `etapa-5-base-datos` | Base de datos MySQL y conexión PDO | Lista |
 | 6 | `etapa-6-final` | Pruebas de seguridad, logo final y entrega | Pendiente |
 
 Cada rama nace de la anterior y funciona por sí sola. `main` solo recibe el merge de la entrega final.
@@ -40,7 +40,6 @@ Ya existe el HTML semántico de todas las pantallas:
 
 En esta etapa los formularios solo llevaban a la pantalla siguiente y las tablas mostraban datos de ejemplo fijos. Las páginas del sistema ya tenían extensión `.php` porque en la etapa 3 reciben código PHP.
 
-Los archivos que se construyen más adelante (`config/conexion.php` y `sql/`) ya existen con una cabecera que dice en qué etapa se completan.
 
 ## Etapa 2: CSS
 
@@ -76,7 +75,7 @@ PHP ya procesa los formularios, mantiene la sesión y hace los cálculos. Todav�
 | Archivo | Qué hace |
 |---------|----------|
 | `config/sesion.php` | Arranca la sesión en cada página, fija la hora de México y ofrece `requerir_login()`, el token CSRF y los mensajes que se muestran una sola vez |
-| `config/datos_prueba.php` | La cuenta de prueba y sus 5 ingresos y 8 gastos, con fechas del mes actual y el anterior. Se borra en la etapa 5 |
+| `config/datos_prueba.php` | La cuenta de prueba y sus 5 ingresos y 8 gastos, con fechas del mes actual y el anterior. Se borró en la etapa 5 |
 | `registro.php` | Valida los datos, revisa que el email no exista, guarda la contraseña con `password_hash()` y redirige al login |
 | `login.php` | Busca la cuenta por email, compara con `password_verify()`, regenera el id de sesión y guarda al conductor en `$_SESSION` |
 | `logout.php` | Vacía y destruye la sesión y regresa al login |
@@ -86,7 +85,7 @@ PHP ya procesa los formularios, mantiene la sesión y hace los cálculos. Todav�
 
 Reglas que ya se cumplen: `requerir_login()` en cada página interna, token CSRF en cada formulario POST (sin él responde 403), eliminar siempre por POST, `htmlspecialchars()` en todo lo que se imprime y Post/Redirect/Get después de guardar o borrar.
 
-**Lo que falta y por qué importa la etapa 5:** sin base de datos, una cuenta nueva y los movimientos que registres viven solo en la sesión de tu navegador. Al cerrar sesión se pierden, y al volver a entrar con la cuenta de prueba sus datos regresan a los originales.
+**El límite de esta etapa:** sin base de datos, una cuenta nueva y los movimientos registrados vivían solo en la sesión del navegador y se perdían al cerrar sesión. La etapa 5 lo resuelve.
 
 ## Etapa 4: JavaScript
 
@@ -102,6 +101,34 @@ Reglas que ya se cumplen: `requerir_login()` en cada página interna, token CSRF
 | Gastos | Filtra la tabla por categoría sin recargar, ocultando filas con la clase `oculto` |
 
 Usa lo visto en clase: `getElementById`, `querySelectorAll` con `forEach`, `addEventListener` con funciones flecha, `classList`, `textContent`, `value` y `parseFloat`. JavaScript solo ayuda: si se desactiva, PHP sigue validando todo.
+
+## Etapa 5: base de datos
+
+Los datos pasan de la sesión a MySQL. Las páginas conservan el mismo HTML; solo cambia el bloque PHP de arriba, que ahora consulta la base con PDO.
+
+**`sql/rutaneta.sql`** crea la base `rutaneta` con tres tablas:
+
+| Tabla | Para qué sirve |
+|-------|----------------|
+| `usuarios` | Un conductor por fila; `email` es único y la contraseña se guarda como hash |
+| `ingresos` | Pagos de las plataformas, con horas y kilómetros |
+| `gastos` | Gastos de trabajo; `categoria` es un `ENUM` con las 14 categorías y `es_fijo` marca los recurrentes |
+
+`ingresos` y `gastos` apuntan a `usuarios` con llave foránea y `ON DELETE CASCADE`, tienen reglas `CHECK` (monto mayor que 0, horas y kilómetros de 0 o más) y un índice por `(usuario_id, fecha)`. El script trae los mismos datos de prueba que antes, fechados el día que lo importas.
+
+**`config/conexion.php`** crea la conexión `$pdo` con `charset=utf8mb4`, errores como excepciones y consultas preparadas reales. Las páginas lo incluyen con `require_once`.
+
+Qué hace cada página con la base de datos:
+
+| Página | Consulta |
+|--------|----------|
+| `registro.php` | `SELECT` para revisar que el email no exista e `INSERT` de la cuenta nueva |
+| `login.php` | `SELECT` por email y `password_verify()` contra el hash guardado |
+| `dashboard.php` | `SUM` de ingresos, gastos y horas del mes, y los últimos 5 ingresos con `ORDER BY` y `LIMIT` |
+| `ingresos.php` y `gastos.php` | `INSERT`, `SELECT` y `DELETE`; gastos calcula los subtotales con `GROUP BY` |
+| `historial.php` | `SUM` agrupado por mes con `GROUP BY` para los 6 meses |
+
+Todas las consultas usan `prepare()` con parámetros, y todas filtran por el `usuario_id` de la sesión. En el `DELETE`, ese filtro evita que alguien borre registros de otra cuenta cambiando el `id` en el formulario. `config/datos_prueba.php` se borró porque ya no hace falta.
 
 ## Estructura
 
@@ -120,7 +147,6 @@ RutaNeta/
 ├── README.md            ← Este archivo
 ├── config/
 │   ├── conexion.php     ← Conexión PDO a MySQL
-│   ├── datos_prueba.php ← Datos de prueba sin BD (etapas 3 y 4)
 │   └── sesion.php       ← Guardia de sesión y tokens CSRF
 ├── css/
 │   └── estilos.css      ← Estilos del sistema interno
@@ -136,14 +162,16 @@ RutaNeta/
 
    ```bash
    cd C:/xampp/htdocs
-   git clone -b etapa-4-javascript https://github.com/calgo-git/RutaNeta.git RutaNeta
+   git clone -b etapa-5-base-datos https://github.com/calgo-git/RutaNeta.git RutaNeta
    ```
 
-2. En el panel de XAMPP pulsa **Start** en **Apache**. Hasta la etapa 4 no se necesita MySQL.
-3. Abre `http://localhost/RutaNeta/` y entra con el usuario de prueba:
+2. En el panel de XAMPP pulsa **Start** en **Apache** y en **MySQL**.
+3. Abre `http://localhost/phpmyadmin`, entra a la pestaña **Importar**, elige `sql/rutaneta.sql` y pulsa **Importar**. Si lo vuelves a importar, borra las tablas y las crea de nuevo con los datos de prueba.
+4. Revisa `config/conexion.php`: los valores por defecto (`localhost`, puerto `3306`, usuario `root` sin contraseña) sirven para una instalación normal de XAMPP.
+5. Abre `http://localhost/RutaNeta/` y entra con el usuario de prueba:
 
    | Email | Contraseña |
    |-------|------------|
    | `demo@rutaneta.test` | `demo1234` |
 
-   Con los datos de prueba, el panel muestra $3,080.00 de ingresos, $2,389.00 de gastos, $691.00 de ganancia neta y 16.0 horas.
+   Con los datos recién importados, el panel muestra $3,080.00 de ingresos, $2,389.00 de gastos, $691.00 de ganancia neta y 16.0 horas. Lo que registres ahora se queda guardado aunque cierres sesión.
