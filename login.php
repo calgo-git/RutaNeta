@@ -1,13 +1,11 @@
 <?php
 // =====================================================================
 // login.php — Inicio de sesión
-// Flujo: formulario → PHP busca la cuenta por email → password_verify()
-//        compara → session_regenerate_id() → $_SESSION guarda al conductor.
-// Todavía sin base de datos: las cuentas salen de config/datos_prueba.php
-// y de las registradas en esta sesión. En la etapa 5 salen de MySQL.
+// Flujo: formulario → PDO busca el email → password_verify() compara →
+//        session_regenerate_id() → $_SESSION guarda al conductor → dashboard.php
 // =====================================================================
 require_once 'config/sesion.php';
-require_once 'config/datos_prueba.php';
+require_once 'config/conexion.php';
 
 // Si ya hay sesión, directo al panel
 if (!empty($_SESSION['usuario_id'])) {
@@ -35,15 +33,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($email === '' || $password === '') {
         $error = 'Escribe tu email y tu contraseña.';
     } else {
-        // Busca la cuenta con ese email entre la de prueba y las registradas
-        $usuario = null;
-        $cuentas = array_merge($usuarios_prueba, $_SESSION['usuarios_registrados'] ?? []);
-        foreach ($cuentas as $cuenta) {
-            if (strtolower($cuenta['email']) === strtolower($email)) {
-                $usuario = $cuenta;
-                break;
-            }
-        }
+        $consulta = $pdo->prepare('SELECT id, nombre, password FROM usuarios WHERE email = :email');
+        $consulta->execute(['email' => $email]);
+        $usuario = $consulta->fetch();
 
         // password_verify() saca la huella de lo que escribiste y la compara con el hash guardado
         if ($usuario && password_verify($password, $usuario['password'])) {
@@ -51,14 +43,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             session_regenerate_id(true);
 
             // Desde aquí, todas las páginas saben quién es el conductor
-            $_SESSION['usuario_id'] = $usuario['id'];
+            $_SESSION['usuario_id'] = (int) $usuario['id'];
             $_SESSION['nombre']     = $usuario['nombre'];
-            $_SESSION['plataforma'] = $usuario['plataforma'];
-
-            // Sin base de datos, los movimientos viven en la sesión.
-            // La cuenta de prueba arranca con sus datos; una cuenta nueva, vacía.
-            $_SESSION['ingresos'] = $usuario['id'] === 1 ? $ingresos_prueba : [];
-            $_SESSION['gastos']   = $usuario['id'] === 1 ? $gastos_prueba : [];
 
             header('Location: dashboard.php');
             exit;

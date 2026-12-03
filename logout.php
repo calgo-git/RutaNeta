@@ -2,8 +2,6 @@
 // =====================================================================
 // logout.php — Cerrar sesión
 // No pinta HTML: borra la sesión y regresa a login.php.
-// Mientras no hay base de datos (etapas 3 y 4), esto también borra las
-// cuentas registradas y los movimientos, porque viven en la sesión.
 // =====================================================================
 require_once 'config/sesion.php';
 
