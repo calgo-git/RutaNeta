@@ -117,7 +117,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </div>
         <?php endif; ?>
 
-        <form method="post" action="registro.php" class="formulario">
+        <!-- id="form-registro": js/app.js lo usa para revisar las contraseñas antes del envío -->
+        <form method="post" action="registro.php" id="form-registro" class="formulario">
             <?= campo_csrf() ?>
 
             <div class="campo">
@@ -160,19 +161,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             <div class="campo">
                 <label for="password">Contraseña</label>
-                <input type="password" id="password" name="password" minlength="8" required autocomplete="new-password">
+                <!-- data-objetivo dice a JS qué input debe mostrar u ocultar este botón -->
+                <div class="campo-password">
+                    <input type="password" id="password" name="password" minlength="8" required autocomplete="new-password">
+                    <button type="button" class="btn-ver" data-objetivo="password">Ver</button>
+                </div>
                 <small>Mínimo 8 caracteres.</small>
             </div>
 
             <div class="campo">
                 <label for="confirmar">Confirma tu contraseña</label>
-                <input type="password" id="confirmar" name="confirmar" minlength="8" required autocomplete="new-password">
+                <div class="campo-password">
+                    <input type="password" id="confirmar" name="confirmar" minlength="8" required autocomplete="new-password">
+                    <button type="button" class="btn-ver" data-objetivo="confirmar">Ver</button>
+                </div>
             </div>
+
+            <!-- JS escribe aquí el aviso y le quita la clase "oculto" sin recargar la página -->
+            <p id="aviso-password" class="aviso-error oculto" role="alert"></p>
 
             <button type="submit" class="btn btn-primario btn-bloque">Crear cuenta</button>
         </form>
 
         <p class="acceso-pie">¿Ya tienes cuenta? <a href="login.php">Inicia sesión</a></p>
     </main>
+
+    <script src="js/app.js"></script>
 </body>
 </html>

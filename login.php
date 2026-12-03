@@ -103,7 +103,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             <div class="campo">
                 <label for="password">Contraseña</label>
-                <input type="password" id="password" name="password" required autocomplete="current-password">
+                <div class="campo-password">
+                    <input type="password" id="password" name="password" required autocomplete="current-password">
+                    <button type="button" class="btn-ver" data-objetivo="password">Ver</button>
+                </div>
             </div>
 
             <button type="submit" class="btn btn-primario btn-bloque">Entrar</button>
@@ -111,5 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         <p class="acceso-pie">¿No tienes cuenta? <a href="registro.php">Crea una gratis</a></p>
     </main>
+
+    <script src="js/app.js"></script>
 </body>
 </html>
