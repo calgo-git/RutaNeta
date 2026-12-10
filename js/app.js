@@ -29,16 +29,28 @@ botonesVer.forEach((boton) => {
 });
 
 // ---------------------------------------------------------------------
-// 2. Registro: las dos contraseñas deben coincidir antes de enviar
+// 2. Registro: nombre de al menos 3 letras y contraseñas iguales
+// (como el ejercicio del formulario de estudiantes visto en clase)
 // ---------------------------------------------------------------------
 const formRegistro = document.getElementById('form-registro');
 
 if (formRegistro) {
+    const inputNombre = document.getElementById('nombre');
     const inputPassword = document.getElementById('password');
     const inputConfirmar = document.getElementById('confirmar');
     const avisoPassword = document.getElementById('aviso-password');
 
     formRegistro.addEventListener('submit', (evento) => {
+        // .trim() quita los espacios: "  a  " no cuenta como nombre
+        const nombreLimpio = inputNombre.value.trim();
+
+        if (nombreLimpio.length < 3) {
+            evento.preventDefault();
+            alert('El nombre debe tener al menos 3 caracteres.');
+            inputNombre.focus();
+            return;                           // no sigue revisando las contraseñas
+        }
+
         if (inputPassword.value !== inputConfirmar.value) {
             evento.preventDefault();          // detiene el envío: PHP no recibe nada
             avisoPassword.textContent = 'Las contraseñas no coinciden.';
@@ -133,3 +145,22 @@ if (filtroCategoria) {
         }
     });
 }
+
+// ---------------------------------------------------------------------
+// 7. Ingresos y gastos: revisar el monto antes de enviar
+// (como la calculadora de propinas vista en clase: parseFloat + isNaN)
+// ---------------------------------------------------------------------
+const formsAlta = document.querySelectorAll('.form-alta');
+
+formsAlta.forEach((form) => {
+    form.addEventListener('submit', (evento) => {
+        const inputMonto = form.querySelector('#monto');
+        const monto = parseFloat(inputMonto.value);
+
+        if (isNaN(monto) || monto <= 0) {
+            evento.preventDefault();          // PHP no recibe un monto inválido
+            alert('Por favor, ingresa un monto válido mayor a cero.');
+            inputMonto.focus();
+        }
+    });
+});
