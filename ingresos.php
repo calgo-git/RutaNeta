@@ -86,24 +86,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // Sin errores: PHP pasa los datos a PDO y la BD guarda el ingreso
         if (!$errores) {
-            $insertar = $pdo->prepare(
-                'INSERT INTO ingresos (usuario_id, plataforma, monto, horas_trab, km_recorr, fecha, notas)
-                 VALUES (:usuario_id, :plataforma, :monto, :horas, :km, :fecha, :notas)'
-            );
-            $insertar->execute([
-                'usuario_id' => $usuario_id,   // de la sesión, nunca del formulario
-                'plataforma' => $datos['plataforma'],
-                'monto'      => $monto,
-                'horas'      => $horas,
-                'km'         => $km,
-                'fecha'      => $datos['fecha'],
-                'notas'      => $datos['notas'] === '' ? null : $datos['notas'],
-            ]);
+            // try/catch, como en guardar.php de clase: si MySQL rechaza el INSERT,
+            // el usuario ve un aviso en el formulario en lugar de un error de PHP
+            try {
+                $insertar = $pdo->prepare(
+                    'INSERT INTO ingresos (usuario_id, plataforma, monto, horas_trab, km_recorr, fecha, notas)
+                     VALUES (:usuario_id, :plataforma, :monto, :horas, :km, :fecha, :notas)'
+                );
+                $insertar->execute([
+                    'usuario_id' => $usuario_id,   // de la sesión, nunca del formulario
+                    'plataforma' => $datos['plataforma'],
+                    'monto'      => $monto,
+                    'horas'      => $horas,
+                    'km'         => $km,
+                    'fecha'      => $datos['fecha'],
+                    'notas'      => $datos['notas'] === '' ? null : $datos['notas'],
+                ]);
 
-            // Post/Redirect/Get: recargar la página ya no duplica el ingreso
-            guardar_mensaje('Ingreso guardado.');
-            header('Location: ingresos.php');
-            exit;
+                // Post/Redirect/Get: recargar la página ya no duplica el ingreso
+                guardar_mensaje('Ingreso guardado.');
+                header('Location: ingresos.php');
+                exit;
+            } catch (PDOException $e) {
+                error_log('RutaNeta, ingresos.php: ' . $e->getMessage());
+                $errores[] = 'No se pudo guardar el ingreso. Inténtalo de nuevo.';
+            }
         }
     }
 }
