@@ -23,6 +23,7 @@ USE rutaneta;
 -- Primero se borran las tablas hijas (ingresos y gastos apuntan a usuarios)
 DROP TABLE IF EXISTS gastos;
 DROP TABLE IF EXISTS ingresos;
+DROP TABLE IF EXISTS categorias;
 DROP TABLE IF EXISTS usuarios;
 
 -- ---------------------------------------------------------------------
@@ -64,23 +65,35 @@ CREATE TABLE ingresos (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
+-- categorias: catálogo de los 14 tipos de gasto.
+-- gastos.php lee esta tabla para pintar el <select> y para validar lo que
+-- llega del formulario. Una categoría nueva se agrega aquí, sin tocar PHP.
+-- ---------------------------------------------------------------------
+CREATE TABLE categorias (
+  id      INT AUTO_INCREMENT PRIMARY KEY,
+  clave   VARCHAR(30) NOT NULL UNIQUE,   -- texto corto y fijo: lo usa el filtro de JavaScript
+  nombre  VARCHAR(50) NOT NULL           -- texto que ve el conductor
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
 -- gastos: todo lo que cuesta trabajar.
 -- gastos.php inserta, borra y agrupa por categoría; dashboard.php e
 -- historial.php los restan a los ingresos.
 -- ---------------------------------------------------------------------
 CREATE TABLE gastos (
-  id           INT AUTO_INCREMENT PRIMARY KEY,
-  usuario_id   INT NOT NULL,
-  -- Los 14 valores deben ser idénticos a los del <select> de gastos.php
-  categoria    ENUM('gasolina','aceite','llantas','frenos','mantenimiento_general',
-                    'lavado','tenencia','seguro','verificacion','multa',
-                    'estacionamiento','telefono','datos_internet','otros') NOT NULL,
-  descripcion  VARCHAR(200),
-  monto        DECIMAL(10,2) NOT NULL,
-  fecha        DATE NOT NULL,
-  es_fijo      TINYINT(1) NOT NULL DEFAULT 0,  -- 1 = recurrente (solo etiqueta, no cambia cálculos)
+  id            INT AUTO_INCREMENT PRIMARY KEY,
+  usuario_id    INT NOT NULL,
+  categoria_id  INT NOT NULL,                   -- apunta a una fila de categorias
+  descripcion   VARCHAR(200),
+  monto         DECIMAL(10,2) NOT NULL,
+  fecha         DATE NOT NULL,
+  es_fijo       TINYINT(1) NOT NULL DEFAULT 0,  -- 1 = recurrente (solo etiqueta, no cambia cálculos)
   CONSTRAINT fk_gastos_usuario FOREIGN KEY (usuario_id)
     REFERENCES usuarios (id) ON DELETE CASCADE,
+  -- La BD solo acepta categorías que existen. No se puede borrar una
+  -- categoría que ya tiene gastos (ON DELETE RESTRICT).
+  CONSTRAINT fk_gastos_categoria FOREIGN KEY (categoria_id)
+    REFERENCES categorias (id) ON DELETE RESTRICT,
   CONSTRAINT chk_gastos_monto CHECK (monto > 0),
   INDEX idx_gastos_usuario_fecha (usuario_id, fecha)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -88,6 +101,23 @@ CREATE TABLE gastos (
 -- =====================================================================
 -- DATOS DE PRUEBA
 -- =====================================================================
+
+-- Las 14 categorías de gasto
+INSERT INTO categorias (clave, nombre) VALUES
+('gasolina',              'Gasolina'),
+('aceite',                'Aceite'),
+('llantas',               'Llantas'),
+('frenos',                'Frenos'),
+('mantenimiento_general', 'Mantenimiento general'),
+('lavado',                'Lavado'),
+('tenencia',              'Tenencia'),
+('seguro',                'Seguro'),
+('verificacion',          'Verificación'),
+('multa',                 'Multa'),
+('estacionamiento',       'Estacionamiento'),
+('telefono',              'Teléfono'),
+('datos_internet',        'Datos e internet'),
+('otros',                 'Otros');
 
 -- Usuario de prueba
 --   Email:      demo@rutaneta.test
@@ -111,15 +141,16 @@ INSERT INTO ingresos (usuario_id, plataforma, monto, horas_trab, km_recorr, fech
 (1, 'Mercado Libre Envíos',  980.00,  6.00,  95.00, CURDATE(),                       'Ruta de paquetería');
 
 -- 8 gastos de categorías distintas; seguro y datos móviles son fijos (es_fijo = 1)
-INSERT INTO gastos (usuario_id, categoria, descripcion, monto, fecha, es_fijo) VALUES
-(1, 'llantas',        '2 llantas delanteras',          2400.00, @mes_anterior + INTERVAL 2 DAY,  0),
-(1, 'aceite',         'Cambio de aceite y filtro',      650.00, @mes_anterior + INTERVAL 9 DAY,  0),
-(1, 'multa',          'Multa de tránsito',             1100.00, @mes_anterior + INTERVAL 14 DAY, 0),
-(1, 'telefono',       'Funda y mica para el celular',   349.00, @mes_anterior + INTERVAL 21 DAY, 0),
-(1, 'seguro',         'Mensualidad del seguro',        1150.00, @mes_actual,                     1),
-(1, 'datos_internet', 'Paquete de datos móviles',       299.00, @mes_actual,                     1),
-(1, 'gasolina',       'Gasolina de la semana',          820.00, CURDATE(),                       0),
-(1, 'lavado',         'Lavado por dentro y por fuera',  120.00, CURDATE(),                       0);
+-- La categoría se busca por su clave: así no hay que memorizar ids
+INSERT INTO gastos (usuario_id, categoria_id, descripcion, monto, fecha, es_fijo) VALUES
+(1, (SELECT id FROM categorias WHERE clave = 'llantas'),           '2 llantas delanteras', 2400.00, @mes_anterior + INTERVAL 2 DAY, 0),
+(1, (SELECT id FROM categorias WHERE clave = 'aceite'),            'Cambio de aceite y filtro', 650.00, @mes_anterior + INTERVAL 9 DAY, 0),
+(1, (SELECT id FROM categorias WHERE clave = 'multa'),             'Multa de tránsito', 1100.00, @mes_anterior + INTERVAL 14 DAY, 0),
+(1, (SELECT id FROM categorias WHERE clave = 'telefono'),          'Funda y mica para el celular', 349.00, @mes_anterior + INTERVAL 21 DAY, 0),
+(1, (SELECT id FROM categorias WHERE clave = 'seguro'),            'Mensualidad del seguro', 1150.00, @mes_actual, 1),
+(1, (SELECT id FROM categorias WHERE clave = 'datos_internet'),    'Paquete de datos móviles', 299.00, @mes_actual, 1),
+(1, (SELECT id FROM categorias WHERE clave = 'gasolina'),          'Gasolina de la semana', 820.00, CURDATE(), 0),
+(1, (SELECT id FROM categorias WHERE clave = 'lavado'),            'Lavado por dentro y por fuera', 120.00, CURDATE(), 0);
 
 -- Resultado esperado con estos datos:
 --   Mes anterior: ingresos $3,810.50 − gastos $4,499.00 = neto −$688.50 (pérdida)

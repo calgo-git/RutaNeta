@@ -5,6 +5,7 @@
 //   POST accion=crear    → PHP valida y PDO hace el INSERT
 //   POST accion=eliminar → DELETE con filtro de propiedad
 //   GET                  → tabla de gastos + subtotales por categoría (GROUP BY)
+// Las categorías viven en su propia tabla (categorias): PHP las lee de la BD.
 // =====================================================================
 require_once 'config/sesion.php';
 requerir_login();
@@ -12,32 +13,21 @@ require_once 'config/conexion.php';
 
 $usuario_id = $_SESSION['usuario_id'];
 
-// Los 14 valores del ENUM de la tabla gastos (clave) con su texto para la pantalla (valor).
-// El <select> del formulario y el del filtro se pintan desde este mismo arreglo.
-$categorias = [
-    'gasolina'              => 'Gasolina',
-    'aceite'                => 'Aceite',
-    'llantas'               => 'Llantas',
-    'frenos'                => 'Frenos',
-    'mantenimiento_general' => 'Mantenimiento general',
-    'lavado'                => 'Lavado',
-    'tenencia'              => 'Tenencia',
-    'seguro'                => 'Seguro',
-    'verificacion'          => 'Verificación',
-    'multa'                 => 'Multa',
-    'estacionamiento'       => 'Estacionamiento',
-    'telefono'              => 'Teléfono',
-    'datos_internet'        => 'Datos e internet',
-    'otros'                 => 'Otros',
-];
+// Catálogo de categorías desde la BD. Se guarda con el id como clave del arreglo:
+// así validar es solo revisar que el id exista, y el <select> se pinta de aquí.
+$categorias = [];
+$consulta = $pdo->query('SELECT id, clave, nombre FROM categorias ORDER BY id');
+foreach ($consulta->fetchAll() as $fila) {
+    $categorias[(int) $fila['id']] = $fila;
+}
 
 $errores = [];
 $datos = [
-    'categoria'   => '',
-    'descripcion' => '',
-    'monto'       => '',
-    'fecha'       => date('Y-m-d'),
-    'es_fijo'     => 0,
+    'categoria_id' => 0,
+    'descripcion'  => '',
+    'monto'        => '',
+    'fecha'        => date('Y-m-d'),
+    'es_fijo'      => 0,
 ];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -58,18 +48,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
 
     } elseif ($accion === 'crear') {
-        $datos['categoria']   = $_POST['categoria'] ?? '';
-        $datos['descripcion'] = trim($_POST['descripcion'] ?? '');
-        $datos['monto']       = trim($_POST['monto'] ?? '');
-        $datos['fecha']       = trim($_POST['fecha'] ?? '');
+        $datos['categoria_id'] = (int) ($_POST['categoria_id'] ?? 0);
+        $datos['descripcion']  = trim($_POST['descripcion'] ?? '');
+        $datos['monto']        = trim($_POST['monto'] ?? '');
+        $datos['fecha']        = trim($_POST['fecha'] ?? '');
         // Un checkbox sin marcar no viaja en el POST: si no llegó, el gasto es variable
-        $datos['es_fijo']     = isset($_POST['es_fijo']) ? 1 : 0;
+        $datos['es_fijo']      = isset($_POST['es_fijo']) ? 1 : 0;
 
         $monto = filter_var($datos['monto'], FILTER_VALIDATE_FLOAT);
         $fecha = DateTime::createFromFormat('Y-m-d', $datos['fecha']);
 
-        // La categoría debe ser una de las 14 claves del ENUM
-        if (!array_key_exists($datos['categoria'], $categorias)) {
+        // La categoría debe existir en la tabla categorias
+        if (!isset($categorias[$datos['categoria_id']])) {
             $errores[] = 'Elige una categoría de la lista.';
         }
         if (mb_strlen($datos['descripcion']) > 200) {
@@ -83,32 +73,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if (!$errores) {
-            $insertar = $pdo->prepare(
-                'INSERT INTO gastos (usuario_id, categoria, descripcion, monto, fecha, es_fijo)
-                 VALUES (:usuario_id, :categoria, :descripcion, :monto, :fecha, :es_fijo)'
-            );
-            $insertar->execute([
-                'usuario_id'  => $usuario_id,   // de la sesión, nunca del formulario
-                'categoria'   => $datos['categoria'],
-                'descripcion' => $datos['descripcion'] === '' ? null : $datos['descripcion'],
-                'monto'       => $monto,
-                'fecha'       => $datos['fecha'],
-                'es_fijo'     => $datos['es_fijo'],
-            ]);
+            // try/catch: si MySQL rechaza el INSERT, el conductor ve un aviso en vez de un error de PHP
+            try {
+                $insertar = $pdo->prepare(
+                    'INSERT INTO gastos (usuario_id, categoria_id, descripcion, monto, fecha, es_fijo)
+                     VALUES (:usuario_id, :categoria_id, :descripcion, :monto, :fecha, :es_fijo)'
+                );
+                $insertar->execute([
+                    'usuario_id'   => $usuario_id,   // de la sesión, nunca del formulario
+                    'categoria_id' => $datos['categoria_id'],
+                    'descripcion'  => $datos['descripcion'] === '' ? null : $datos['descripcion'],
+                    'monto'        => $monto,
+                    'fecha'        => $datos['fecha'],
+                    'es_fijo'      => $datos['es_fijo'],
+                ]);
 
-            guardar_mensaje('Gasto guardado.');
-            header('Location: gastos.php');
-            exit;
+                guardar_mensaje('Gasto guardado.');
+                header('Location: gastos.php');
+                exit;
+            } catch (PDOException $e) {
+                error_log('RutaNeta, gastos.php: ' . $e->getMessage());
+                $errores[] = 'No se pudo guardar el gasto. Inténtalo de nuevo.';
+            }
         }
     }
 }
 
-// Todos los gastos del conductor, del más reciente al más antiguo
+// Todos los gastos del conductor, del más reciente al más antiguo.
+// JOIN trae de la tabla categorias la clave (para el filtro) y el nombre (para la pantalla).
 $consulta = $pdo->prepare(
-    'SELECT id, categoria, descripcion, monto, fecha, es_fijo
-     FROM gastos
-     WHERE usuario_id = :usuario_id
-     ORDER BY fecha DESC, id DESC'
+    'SELECT g.id, c.clave, c.nombre AS categoria, g.descripcion, g.monto, g.fecha, g.es_fijo
+     FROM gastos g
+     JOIN categorias c ON c.id = g.categoria_id
+     WHERE g.usuario_id = :usuario_id
+     ORDER BY g.fecha DESC, g.id DESC'
 );
 $consulta->execute(['usuario_id' => $usuario_id]);
 $gastos = $consulta->fetchAll();
@@ -116,10 +114,11 @@ $gastos = $consulta->fetchAll();
 // Subtotales por categoría: GROUP BY junta las filas de cada categoría y SUM las suma.
 // La BD hace la cuenta; PHP solo la pinta.
 $consulta = $pdo->prepare(
-    'SELECT categoria, COUNT(*) AS cantidad, SUM(monto) AS subtotal
-     FROM gastos
-     WHERE usuario_id = :usuario_id
-     GROUP BY categoria
+    'SELECT c.nombre AS categoria, COUNT(*) AS cantidad, SUM(g.monto) AS subtotal
+     FROM gastos g
+     JOIN categorias c ON c.id = g.categoria_id
+     WHERE g.usuario_id = :usuario_id
+     GROUP BY c.id, c.nombre
      ORDER BY subtotal DESC'
 );
 $consulta->execute(['usuario_id' => $usuario_id]);
@@ -185,11 +184,12 @@ $mensaje = tomar_mensaje();
 
                     <div class="campo">
                         <label for="categoria">Categoría</label>
-                        <select id="categoria" name="categoria" required>
+                        <!-- Las opciones salen de la tabla categorias; el value es su id -->
+                        <select id="categoria" name="categoria_id" required>
                             <option value="">Elige una</option>
-                            <?php foreach ($categorias as $valor => $texto): ?>
-                                <option value="<?= htmlspecialchars($valor) ?>" <?= $valor === $datos['categoria'] ? 'selected' : '' ?>>
-                                    <?= htmlspecialchars($texto) ?>
+                            <?php foreach ($categorias as $id => $categoria): ?>
+                                <option value="<?= $id ?>" <?= $id === $datos['categoria_id'] ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars($categoria['nombre']) ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>
@@ -232,8 +232,8 @@ $mensaje = tomar_mensaje();
                             <label for="filtro-categoria">Filtrar por categoría</label>
                             <select id="filtro-categoria">
                                 <option value="todas">Todas</option>
-                                <?php foreach ($categorias as $valor => $texto): ?>
-                                    <option value="<?= htmlspecialchars($valor) ?>"><?= htmlspecialchars($texto) ?></option>
+                                <?php foreach ($categorias as $categoria): ?>
+                                    <option value="<?= htmlspecialchars($categoria['clave']) ?>"><?= htmlspecialchars($categoria['nombre']) ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
@@ -257,10 +257,10 @@ $mensaje = tomar_mensaje();
                             </thead>
                             <tbody>
                                 <?php foreach ($gastos as $gasto): ?>
-                                    <!-- data-categoria es la clave del ENUM: el filtro de JS la compara con el <select> -->
-                                    <tr data-categoria="<?= htmlspecialchars($gasto['categoria']) ?>">
+                                    <!-- data-categoria es la clave de la categoría: el filtro de JS la compara con el <select> -->
+                                    <tr data-categoria="<?= htmlspecialchars($gasto['clave']) ?>">
                                         <td><?= date('d/m/Y', strtotime($gasto['fecha'])) ?></td>
-                                        <td><?= htmlspecialchars($categorias[$gasto['categoria']]) ?></td>
+                                        <td><?= htmlspecialchars($gasto['categoria']) ?></td>
                                         <td><?= htmlspecialchars($gasto['descripcion'] ?? '') ?></td>
                                         <td>
                                             <?php if ($gasto['es_fijo']): ?>
@@ -305,7 +305,7 @@ $mensaje = tomar_mensaje();
                                 <?php foreach ($subtotales as $fila): ?>
                                     <?php $porcentaje = $total_gastos > 0 ? (float) $fila['subtotal'] / $total_gastos * 100 : 0; ?>
                                     <tr>
-                                        <td><?= htmlspecialchars($categorias[$fila['categoria']]) ?></td>
+                                        <td><?= htmlspecialchars($fila['categoria']) ?></td>
                                         <td class="num"><?= (int) $fila['cantidad'] ?></td>
                                         <td class="num">$<?= number_format((float) $fila['subtotal'], 2) ?></td>
                                         <td class="num"><?= number_format($porcentaje, 1) ?>%</td>
