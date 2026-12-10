@@ -21,7 +21,7 @@ El proyecto sigue el orden de la clase: HTML → CSS → PHP → JavaScript → 
 | 3 | `etapa-3-php` | Sesiones, login, validaciones y cálculos con PHP, sin base de datos | Lista |
 | 4 | `etapa-4-javascript` | Interacciones con JavaScript | Lista |
 | 5 | `etapa-5-base-datos` | Base de datos MySQL y conexión PDO | Lista |
-| 6 | `etapa-6-final` | Pruebas de seguridad, logo final y entrega | Lista |
+| 6 | `etapa-6-final` | Tabla `categorias`, mejoras vistas en clase, pruebas de seguridad, logo final y entrega | Lista |
 
 Cada rama nace de la anterior y funciona por sí sola. `main` contiene la entrega final (v1.0), que llegó con el merge de `etapa-6-final`.
 
@@ -112,7 +112,7 @@ Los datos pasan de la sesión a MySQL. Las páginas conservan el mismo HTML; sol
 |-------|----------------|
 | `usuarios` | Un conductor por fila; `email` es único y la contraseña se guarda como hash |
 | `ingresos` | Pagos de las plataformas, con horas y kilómetros |
-| `gastos` | Gastos de trabajo; `categoria` es un `ENUM` con las 14 categorías y `es_fijo` marca los recurrentes |
+| `gastos` | Gastos de trabajo; `categoria` es un `ENUM` con las 14 categorías y `es_fijo` marca los recurrentes (en la etapa 6 el `ENUM` se reemplaza por la tabla `categorias`) |
 
 `ingresos` y `gastos` apuntan a `usuarios` con llave foránea y `ON DELETE CASCADE`, tienen reglas `CHECK` (monto mayor que 0, horas y kilómetros de 0 o más) y un índice por `(usuario_id, fecha)`. El script trae los mismos datos de prueba que antes, fechados el día que lo importas.
 
@@ -134,7 +134,9 @@ Todas las consultas usan `prepare()` con parámetros, y todas filtran por el `us
 
 - **Sesión endurecida** en `config/sesion.php`: la cookie de sesión es `HttpOnly` (JavaScript no la puede leer) y `SameSite=Lax` (no viaja en formularios que vienen de otros sitios), y la cabecera `X-Frame-Options: DENY` impide cargar RutaNeta dentro de un iframe ajeno.
 - **Logo final:** `logo.png` recortado y con fondo transparente.
-- **JavaScript revisado:** `js/app.js` no tiene código muerto ni listas propias; no necesitó cambios.
+- **Categorías en su propia tabla:** el `ENUM` de `gastos` pasa a la tabla `categorias` (detalle abajo).
+- **Mejoras de los ejercicios de clase:** `try/catch` en los `INSERT` y validaciones de nombre y monto en `js/app.js` (detalle abajo).
+- **JavaScript revisado:** `js/app.js` no tiene código muerto ni listas propias.
 
 ### Pruebas de seguridad
 
@@ -158,7 +160,7 @@ También pasó el recorrido completo: registro → login → registrar ingreso �
 |-------|---------------|-------------|------------|
 | Plataformas (6) | `VARCHAR(50)`; PHP solo acepta la lista | El mismo arreglo en `registro.php` e `ingresos.php` | No tiene lista propia |
 | Vehículos (4) | `VARCHAR(50)`; PHP solo acepta la lista | Arreglo en `registro.php` | No tiene lista propia |
-| Categorías (14) | `ENUM` en `sql/rutaneta.sql` | `$categorias` en `gastos.php`, con las mismas 14 claves y en el mismo orden | Lee `data-categoria` del HTML |
+| Categorías (14) | Tabla `categorias` en `sql/rutaneta.sql` | `gastos.php` arma el `<select>` con un `SELECT` a esa tabla: no hay lista escrita a mano | Lee `data-categoria` del HTML |
 
 ### Seguridad aplicada
 
@@ -169,6 +171,48 @@ También pasó el recorrido completo: registro → login → registrar ingreso �
 - Token CSRF en todos los formularios POST, comparado con `hash_equals()`; eliminar siempre es POST.
 - Salidas escapadas con `htmlspecialchars()`.
 - Sesión regenerada al iniciar sesión, cookie `HttpOnly` y `SameSite=Lax`, y `X-Frame-Options: DENY`.
+
+### Categorías en su propia tabla
+
+Hasta la etapa 5, las categorías eran un `ENUM` en `gastos` y la misma lista estaba escrita otra vez en `gastos.php`: si una cambiaba y la otra no, el formulario mandaba una categoría que la base rechazaba.
+
+Ahora la lista vive en un solo lugar:
+
+| Tabla | Columnas | Para qué sirve |
+|-------|----------|----------------|
+| `categorias` | `id`, `clave` (única, por ejemplo `datos_internet`), `nombre` (por ejemplo "Datos e internet") | Catálogo de las 14 categorías |
+| `gastos` | `categoria_id` en lugar de `categoria` | Llave foránea a `categorias.id` con `ON DELETE RESTRICT` |
+
+- **`gastos.php`** consulta `categorias` y con eso arma el `<select>` del formulario y el del filtro. El formulario manda el `id`; PHP revisa que ese `id` exista antes del `INSERT`.
+- **La tabla y los subtotales** usan `JOIN categorias` para mostrar el nombre, y los subtotales agrupan con `GROUP BY c.id, c.nombre`.
+- **La llave foránea** rechaza un `categoria_id` que no exista, y `ON DELETE RESTRICT` impide borrar una categoría que ya tiene gastos.
+- **El filtro de JavaScript** no cambió: sigue leyendo `data-categoria`, que ahora trae la `clave` de la tabla.
+
+Relaciones de la base: `usuarios` 1 → N `ingresos`, `usuarios` 1 → N `gastos` y `categorias` 1 → N `gastos`.
+
+### Mejoras tomadas de los ejercicios de clase
+
+| Ejercicio de clase | Qué se tomó | Dónde quedó |
+|--------------------|-------------|-------------|
+| Registro de estudiantes (`guardar.php`) | `try/catch` alrededor del `INSERT` | `registro.php`, `ingresos.php` y `gastos.php`: si MySQL rechaza el `INSERT`, el formulario muestra un aviso en lugar de un error de PHP |
+| Registro de estudiantes (`app.js`) | `nombre.trim().length < 3` con `preventDefault`, `alert` y `focus` | Bloque 2 de `js/app.js`; `registro.php` aplica la misma regla en el servidor |
+| Calculadora de propinas | `parseFloat` + `isNaN` para revisar un número antes de usarlo | Bloque 7 de `js/app.js`: revisa el monto en los formularios de ingresos y gastos |
+
+### Pruebas de categorías y validaciones
+
+Resultados del 10/12/2026, con PHP 8.3, MariaDB 10.11 y un navegador real. No se ejecutaron dentro de XAMPP.
+
+| Prueba | Resultado |
+|--------|-----------|
+| Las 14 categorías del formulario y del filtro salen de la tabla `categorias` | **Pasa** |
+| Subtotales por categoría con `JOIN` y `GROUP BY` | **Pasa** |
+| PHP rechaza un `categoria_id` que no existe y no inserta nada | **Pasa** |
+| La BD rechaza `categoria_id = 99` (llave foránea) | **Pasa** |
+| La BD no deja borrar una categoría que ya tiene gastos (`ON DELETE RESTRICT`) | **Pasa** |
+| JS: nombre de menos de 3 letras → `alert`, el cursor vuelve al campo y no se envía; sin JS, PHP también lo rechaza | **Pasa** |
+| JS: monto 0 en ingresos y gastos → `alert`, el cursor vuelve al campo y no se envía; un monto válido sí se guarda | **Pasa** |
+| `try/catch`: con MySQL forzado a rechazar el `INSERT`, registro, ingresos y gastos muestran el aviso, conservan lo escrito y no muestran un error de PHP | **Pasa** |
+| Recorrido completo y las 15 pruebas de seguridad de la etapa 6 | **Pasa** |
 
 ## Estructura
 
