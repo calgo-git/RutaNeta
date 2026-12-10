@@ -38,8 +38,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errores[] = ERROR_CSRF;
     } else {
         // Validaciones del servidor: JS ayuda al usuario, pero PHP es quien decide
-        if ($nombre === '' || mb_strlen($nombre) > 100) {
-            $errores[] = 'Escribe tu nombre (máximo 100 caracteres).';
+        // La misma regla que revisa js/app.js antes de enviar (bloque 2)
+        if (mb_strlen($nombre) < 3 || mb_strlen($nombre) > 100) {
+            $errores[] = 'Escribe tu nombre (de 3 a 100 caracteres).';
         }
         if (!filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email) > 150) {
             $errores[] = 'Escribe un email válido.';
@@ -71,23 +72,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // password_hash() guarda una huella irreversible: quien vea la BD no ve la contraseña
         $hash = password_hash($password, PASSWORD_DEFAULT);
 
-        $insertar = $pdo->prepare(
-            'INSERT INTO usuarios (nombre, email, password, plataforma, vehiculo)
-             VALUES (:nombre, :email, :password, :plataforma, :vehiculo)'
-        );
-        $insertar->execute([
-            'nombre'     => $nombre,
-            'email'      => $email,
-            'password'   => $hash,
-            'plataforma' => $plataforma,
-            'vehiculo'   => $vehiculo,
-        ]);
+        // try/catch, como en guardar.php de clase: si MySQL rechaza el INSERT,
+        // el usuario ve un aviso en el formulario en lugar de un error de PHP
+        try {
+            $insertar = $pdo->prepare(
+                'INSERT INTO usuarios (nombre, email, password, plataforma, vehiculo)
+                 VALUES (:nombre, :email, :password, :plataforma, :vehiculo)'
+            );
+            $insertar->execute([
+                'nombre'     => $nombre,
+                'email'      => $email,
+                'password'   => $hash,
+                'plataforma' => $plataforma,
+                'vehiculo'   => $vehiculo,
+            ]);
 
-        // Post/Redirect/Get: después de guardar se redirige. Si el usuario
-        // recarga login.php, el navegador no vuelve a enviar el registro.
-        guardar_mensaje('¡Cuenta creada! Ya puedes iniciar sesión.');
-        header('Location: login.php');
-        exit;
+            // Post/Redirect/Get: después de guardar se redirige. Si el usuario
+            // recarga login.php, el navegador no vuelve a enviar el registro.
+            guardar_mensaje('¡Cuenta creada! Ya puedes iniciar sesión.');
+            header('Location: login.php');
+            exit;
+        } catch (PDOException $e) {
+            error_log('RutaNeta, registro.php: ' . $e->getMessage());
+            $errores[] = 'No se pudo crear la cuenta. Inténtalo de nuevo.';
+        }
     }
 }
 ?>
@@ -122,7 +130,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             <div class="campo">
                 <label for="nombre">Nombre</label>
-                <input type="text" id="nombre" name="nombre" maxlength="100" required
+                <input type="text" id="nombre" name="nombre" minlength="3" maxlength="100" required
                        autocomplete="name" value="<?= htmlspecialchars($nombre) ?>">
             </div>
 
